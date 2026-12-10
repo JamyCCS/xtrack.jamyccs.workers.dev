@@ -856,13 +856,33 @@
       </div>
 
       <div class="mt-4 rounded-xl bg-emerald-50 border border-emerald-200 p-3">
-        <div class="text-[11px] font-semibold text-emerald-800">Savings set aside</div>
+        <div class="text-[11px] font-semibold text-emerald-800">Total savings</div>
         <div id="savings-balance" class="text-2xl font-extrabold text-emerald-700 tabular-nums">৳0</div>
         <div id="savings-free" class="text-[11px] text-emerald-900/80"></div>
       </div>
-      <p class="text-[11px] text-slate-500 mt-2">Savings is money you set aside. It stays in your wallets and no wallet balance changes. It grows by a fixed amount after each month's Salary entry, plus whatever is left of your monthly budget when the month ends.</p>
+      <p class="text-[11px] text-slate-500 mt-2"><strong>How it works:</strong> the <strong>locked floor</strong> is saved after each month's Salary entry, no matter what. Whatever is left of your budgets when a month ends is saved <strong>on top</strong> (total budgets − everything you spent). Overspending never takes the floor away.</p>
 
-      <div id="savings-month-box" class="mt-3 text-[11px] font-semibold text-slate-700 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2"></div>
+      <div id="savings-plan-box" class="mt-3 text-[11px] font-semibold text-slate-700 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2"></div>
+
+      <div id="savings-month-box" class="mt-3 text-[11px] font-semibold text-emerald-900 bg-emerald-50/60 border border-emerald-200 rounded-xl px-3 py-2"></div>
+
+      <div class="mt-3">
+        <div class="flex items-center justify-between mb-1">
+          <div class="text-xs font-bold text-slate-700">This month: budgets vs spending</div>
+          <button type="button" onclick="closeModal('modal-savings'); openBudgetModal()" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-[11px] font-semibold text-slate-700 cursor-pointer">Edit budget groups</button>
+        </div>
+        <div id="savings-breakdown" class="text-[11px]"></div>
+      </div>
+
+      <div id="savings-move-box" class="hidden mt-3 rounded-xl bg-sky-50 border border-sky-200 p-3 space-y-2">
+        <div id="savings-move-title" class="text-xs font-bold text-sky-950"></div>
+        <div class="grid grid-cols-3 gap-2">
+          <select id="savings-move-from" class="px-2.5 py-2 rounded-xl border border-slate-300 text-xs font-medium bg-white"></select>
+          <input type="number" id="savings-move-amount" step="any" placeholder="Amount ৳" class="px-2.5 py-2 rounded-xl border border-slate-300 text-sm font-bold tabular-nums bg-white" />
+          <button type="button" onclick="moveSavingsNow()" class="px-3 py-2 rounded-xl text-xs font-semibold bg-sky-600 hover:bg-sky-700 text-white cursor-pointer">Move now</button>
+        </div>
+        <div id="savings-move-hint" class="text-[11px] text-sky-900/80"></div>
+      </div>
 
       <div class="mt-4 space-y-2.5">
         <div class="text-xs font-bold text-slate-700">Settings</div>
@@ -871,18 +891,26 @@
         </label>
         <div class="grid grid-cols-2 gap-3">
           <div>
-            <label class="block text-[11px] font-semibold text-slate-500 mb-1">After each Salary entry (৳)</label>
+            <label class="block text-[11px] font-semibold text-slate-500 mb-1">Locked floor per month (৳)</label>
             <input type="number" id="savings-monthly" step="any" placeholder="5000" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-bold tabular-nums bg-white" />
           </div>
           <div>
-            <label class="block text-[11px] font-semibold text-slate-500 mb-1">Salary category contains</label>
-            <input type="text" id="savings-keyword" placeholder="salary" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-medium bg-white" />
+            <label class="block text-[11px] font-semibold text-slate-500 mb-1">Monthly income (৳, for the plan check)</label>
+            <input type="number" id="savings-income" step="any" placeholder="35000" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-bold tabular-nums bg-white" />
           </div>
         </div>
-        <label class="flex items-start gap-2 text-[11px] font-semibold text-slate-600 cursor-pointer">
-          <input type="checkbox" id="savings-deduct" class="w-4 h-4 mt-0.5 accent-emerald-600" />
-          <span>If I spend more than my budget, take the difference out of Savings</span>
-        </label>
+        <div>
+          <label class="block text-[11px] font-semibold text-slate-500 mb-1">Salary category contains</label>
+          <input type="text" id="savings-keyword" placeholder="salary" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-medium bg-white" />
+        </div>
+        <div>
+          <label class="block text-[11px] font-semibold text-slate-500 mb-1">Keep savings in this wallet</label>
+          <select id="savings-wallet" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-medium bg-white"></select>
+          <label class="flex items-start gap-2 text-[11px] font-semibold text-slate-600 cursor-pointer mt-2">
+            <input type="checkbox" id="savings-auto-move" class="w-4 h-4 mt-0.5 accent-emerald-600" />
+            <span>Move new savings there automatically (when salary arrives and when a month ends). If the wallet it would come from is short, it waits for you to tap Move now.</span>
+          </label>
+        </div>
         <button type="button" onclick="saveSavingsSettings()" class="px-4 py-2 rounded-xl text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs cursor-pointer">Save settings</button>
       </div>
 
@@ -896,6 +924,7 @@
           <button type="button" onclick="addSavingsManual('deposit')" class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer">＋ Add to savings</button>
           <button type="button" onclick="addSavingsManual('withdraw')" class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-rose-600 hover:bg-rose-700 text-white cursor-pointer">− Take out</button>
         </div>
+        <p class="text-[11px] text-slate-500">Taking money out here lowers your savings total. If it sits in a savings wallet, also move or spend it from that wallet as usual.</p>
       </div>
 
       <div class="mt-4">
@@ -1064,6 +1093,27 @@
             <!-- Populated by JS -->
           </div>
         </div>
+      </div>
+
+      <!-- Cloud sync (Cloudflare Pages + KV) -->
+      <div class="bg-sky-50/70 border border-sky-200 rounded-xl p-3.5 space-y-2.5">
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-xs font-bold text-sky-950">☁️ Cloud sync</span>
+          <span id="sync-last" class="text-[11px] font-semibold text-sky-800 text-right">Never synced</span>
+        </div>
+        <div id="sync-pass-wrap">
+          <label class="block text-[11px] font-semibold text-slate-600 mb-1">Passphrase (the same on every device)</label>
+          <input type="password" id="sync-pass" autocomplete="off" placeholder="Enter once, it is remembered on this device" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-sky-500" />
+        </div>
+        <div id="sync-pass-saved" class="hidden flex items-center justify-between text-[11px] font-semibold text-sky-900">
+          <span>🔑 Passphrase saved on this device</span>
+          <button type="button" onclick="forgetSyncPassphrase()" class="px-2.5 py-1 rounded-lg bg-white border border-sky-200 hover:bg-sky-100 text-sky-800 cursor-pointer">Forget</button>
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <button type="button" id="sync-push-btn" onclick="pushToCloud()" class="py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-semibold shadow-xs cursor-pointer disabled:opacity-50">⬆️ Push to Cloud</button>
+          <button type="button" id="sync-pull-btn" onclick="pullFromCloud()" class="py-2 rounded-xl bg-white border border-sky-300 hover:bg-sky-100 text-sky-900 text-xs font-semibold shadow-xs cursor-pointer disabled:opacity-50">⬇️ Pull from Cloud</button>
+        </div>
+        <p class="text-[11px] text-sky-900/80"><strong>Push</strong> sends this device's data to the cloud. <strong>Pull</strong> replaces this device's data with the cloud copy (a restore point is kept first). On a second device, always Pull before you add anything. After a Push, other devices may need up to a minute to see it.</p>
       </div>
 
       <!-- Daily backup file to phone Downloads -->
@@ -1920,10 +1970,13 @@
       const svBalEl = document.getElementById('status-savings-balance');
       if (svBalEl) svBalEl.textContent = formatBDT(svBal);
       const svFreeEl = document.getElementById('status-savings-free');
-      if (svFreeEl) svFreeEl.textContent = `Free to spend ${formatBDT(totalLiquidity - svBal)}`;
+      const svWaiting = getSavingsWaiting();
+      const svDest = getSavingsWallet();
+      if (svFreeEl) svFreeEl.textContent = `Free to spend ${formatBDT(totalLiquidity - svBal)}`
+        + (svWaiting > 0 && svDest ? ` • ${formatBDT(svWaiting)} to move to ${svDest.name}` : '');
       const svTextEl = document.getElementById('status-savings-text');
       if (svTextEl) svTextEl.textContent = sv && sv.enabled
-        ? `${formatBDT(sv.monthlyAmount)} after each salary + unspent budget each month • Tap to manage`
+        ? `Locked floor ${formatBDT(sv.monthlyAmount)} each month + unspent budget on top • Tap to manage`
         : 'Automatic savings is off • Tap to turn it on';
 
       const gridEl = document.getElementById('wallet-status-bar');
@@ -3372,15 +3425,17 @@
     // monthly budget (total budget - total spent) when a month ends. Nothing moves between wallets.
     // =========================================================================
     function normalizeSavings(sv) {
-      const base = { enabled: true, monthlyAmount: 5000, salaryKeyword: 'salary', deductOverspend: false,
-        startMonth: getLocalTodayStr().slice(0, 7), entries: [], skipped: [] };
+      const base = { enabled: true, monthlyAmount: 5000, monthlyIncome: 35000, salaryKeyword: 'salary',
+        savingsWallet: '', autoMove: true, startMonth: getLocalTodayStr().slice(0, 7), entries: [], skipped: [] };
       if (!sv || typeof sv !== 'object') return base;
-      const amt = Number(sv.monthlyAmount);
+      const num = (v, d) => (Number.isFinite(Number(v)) && Number(v) >= 0 ? Number(v) : d);
       return {
         enabled: sv.enabled !== false,
-        monthlyAmount: Number.isFinite(amt) && amt >= 0 ? amt : 5000,
+        monthlyAmount: num(sv.monthlyAmount, 5000),
+        monthlyIncome: num(sv.monthlyIncome, 35000),
         salaryKeyword: String(sv.salaryKeyword || 'salary').trim().toLowerCase() || 'salary',
-        deductOverspend: !!sv.deductOverspend,
+        savingsWallet: String(sv.savingsWallet || ''),
+        autoMove: sv.autoMove !== false,
         startMonth: /^\d{4}-\d{2}$/.test(sv.startMonth || '') ? sv.startMonth : base.startMonth,
         entries: (Array.isArray(sv.entries) ? sv.entries : []).filter(e => e && Number.isFinite(Number(e.amount)))
           .map(e => ({ ...e, amount: Number(e.amount) })),
@@ -3413,6 +3468,62 @@
       return sv ? Math.round(sv.entries.reduce((a, e) => a + e.amount, 0) * 100) / 100 : 0;
     }
 
+    // ---- keeping savings in a different wallet ----
+    let savingsToastMsg = '';
+
+    function getSavingsWallet() {
+      const id = appState.savings && appState.savings.savingsWallet;
+      return id ? WALLETS.find(w => w.id === id) : undefined;
+    }
+
+    // Money already moved to a savings wallet through the app (derived, so deleting a transfer is honoured)
+    function getSavingsMovedIn() {
+      return Math.round(appState.transactions
+        .filter(t => t.savingsMove && t.type === 'income')
+        .reduce((a, t) => a + (Number(t.amount) || 0), 0) * 100) / 100;
+    }
+
+    function getSavingsWaiting() {
+      if (!getSavingsWallet()) return 0;
+      return Math.max(0, Math.round((getSavingsBalance() - getSavingsMovedIn()) * 100) / 100);
+    }
+
+    // Where the money to move most likely sits: the wallet that received that month's salary
+    function pickSavingsSource(month, excludeId) {
+      const kw = appState.savings.salaryKeyword;
+      const salary = appState.transactions
+        .filter(t => t.type === 'income' && t.status !== 'planned' && !isTransferTx(t)
+          && String(t.category || '').toLowerCase().includes(kw) && String(t.date).slice(0, 7) === month)
+        .sort((a, b) => a.date.localeCompare(b.date))[0];
+      if (salary && salary.wallet !== excludeId && WALLETS.some(w => w.id === salary.wallet)) return salary.wallet;
+      const { balances } = computeLiveBalances();
+      const best = WALLETS.filter(w => w.id !== excludeId).sort((a, b) => (balances[b.id] || 0) - (balances[a.id] || 0))[0];
+      return best ? best.id : null;
+    }
+
+    function createSavingsTransfer(amount, fromId, toId, date) {
+      const fromW = WALLETS.find(w => w.id === fromId);
+      const toW = WALLETS.find(w => w.id === toId);
+      const base = { date, status: 'actual', isTransfer: true, savingsMove: true, note: 'Savings' };
+      appState.transactions.unshift({ ...base, id: generateId(), type: 'expense', category: `Transfer Out → ${toW.short}`, amount, wallet: fromId });
+      appState.transactions.unshift({ ...base, id: generateId(), type: 'income', category: `Transfer In ← ${fromW.short}`, amount, wallet: toId });
+    }
+
+    // Tried once per new entry. Deleting the transfer later does not bring it back.
+    function tryAutoMove(entry) {
+      entry.moveTried = true;
+      const sv = appState.savings;
+      const dest = getSavingsWallet();
+      if (!sv.autoMove || !dest || entry.amount <= 0) return false;
+      const src = pickSavingsSource(entry.month, dest.id);
+      if (!src) return false;
+      if ((computeLiveBalances().balances[src] || 0) < entry.amount) return false; // not enough there: wait for Move now
+      createSavingsTransfer(entry.amount, src, dest.id, entry.kind === 'salary' ? entry.date : getLocalTodayStr());
+      const srcW = WALLETS.find(w => w.id === src);
+      savingsToastMsg = `Moved ${formatBDT(entry.amount)} to ${dest.name} from ${srcW.name}`;
+      return true;
+    }
+
     // Brings Savings up to date. Returns true when something changed (caller saves).
     function syncSavings() {
       if (!appState.savings) { appState.savings = normalizeSavings(null); return true; }
@@ -3421,7 +3532,7 @@
       let changed = false;
       const curMonth = getLocalTodayStr().slice(0, 7);
 
-      // 1) after each month's Salary entry (settled income whose category contains the keyword)
+      // 1) The locked floor, after each month's Salary entry (settled income whose category contains the keyword)
       const salaryByMonth = {};
       for (const tx of appState.transactions) {
         if (tx.type !== 'income' || tx.status === 'planned' || isTransferTx(tx)) continue;
@@ -3436,21 +3547,26 @@
       for (const [m, tx] of Object.entries(salaryByMonth)) {
         if (sv.monthlyAmount <= 0) break;
         if (sv.entries.some(e => e.kind === 'salary' && e.month === m) || sv.skipped.includes(`salary:${m}`)) continue;
-        sv.entries.push({ id: generateId(), kind: 'salary', month: m, date: tx.date, amount: sv.monthlyAmount, note: `After ${tx.category}`, auto: true });
+        const entry = { id: generateId(), kind: 'salary', month: m, date: tx.date, amount: sv.monthlyAmount, note: `Locked floor after ${tx.category}`, auto: true };
+        sv.entries.push(entry);
+        tryAutoMove(entry);
         changed = true;
       }
 
-      // 2) the unspent budget of every finished month (locked once recorded)
+      // 2) The unspent part of the budgets for every finished month (locked once recorded).
+      //    Extra = total budgets - everything spent that month. Never negative: the floor stays untouched.
       for (let m = sv.startMonth, guard = 0; m < curMonth && guard < 240; m = addMonthStr(m, 1), guard++) {
         if (sv.entries.some(e => e.kind === 'leftover' && e.month === m) || sv.skipped.includes(`leftover:${m}`)) continue;
         const budget = getTotalBudget();
         const spent = computeMonthTotals(m).totalExpense;
         const diff = Math.round((budget - spent) * 100) / 100;
-        const amount = budget <= 0 ? 0 : (diff >= 0 ? diff : (sv.deductOverspend ? diff : 0));
-        sv.entries.push({
+        const amount = budget <= 0 ? 0 : Math.max(0, diff);
+        const entry = {
           id: generateId(), kind: 'leftover', month: m, date: lastDayOfMonth(m), amount, budget, spent,
-          note: budget <= 0 ? 'No budget set' : (diff >= 0 ? 'Unspent budget' : 'Over budget'), auto: true
-        });
+          note: budget <= 0 ? 'No budget set' : (diff >= 0 ? 'Unspent budget' : 'Over budget: floor kept, no extra'), auto: true
+        };
+        sv.entries.push(entry);
+        tryAutoMove(entry);
         changed = true;
       }
       return changed;
@@ -3466,8 +3582,7 @@
       let isFinal;
       if (leftoverE) { leftover = leftoverE.amount; isFinal = true; }
       else {
-        const diff = budgetTotal - expenseTotal;
-        leftover = budgetTotal <= 0 ? 0 : (diff >= 0 ? diff : (sv.deductOverspend ? diff : 0));
+        leftover = budgetTotal <= 0 ? 0 : Math.max(0, budgetTotal - expenseTotal);
         isFinal = false;
       }
       const salary = salaryE ? salaryE.amount : 0;
@@ -3481,7 +3596,7 @@
             <div>
               <span class="font-bold text-sm text-emerald-900">💰 Savings</span>
               <span class="ml-2 text-[10px] px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800">${info.isFinal ? 'Final' : 'Projected until month end'}</span>
-              <div class="text-[11px] text-emerald-900/80 mt-0.5">After salary ${formatBDT(info.salary)} + unspent budget ${formatBDT(info.leftover)}</div>
+              <div class="text-[11px] text-emerald-900/80 mt-0.5">Locked floor ${formatBDT(info.salary)} + unspent budget ${formatBDT(info.leftover)}</div>
             </div>
             <div class="text-sm font-extrabold tabular-nums text-emerald-700">${info.total >= 0 ? '+' : '-'}${formatBDT(Math.abs(info.total))}</div>
           </div>
@@ -3493,12 +3608,59 @@
       const sv = appState.savings;
       document.getElementById('savings-enabled').checked = sv.enabled;
       document.getElementById('savings-monthly').value = String(sv.monthlyAmount);
+      document.getElementById('savings-income').value = String(sv.monthlyIncome);
       document.getElementById('savings-keyword').value = sv.salaryKeyword;
-      document.getElementById('savings-deduct').checked = sv.deductOverspend;
+      document.getElementById('savings-auto-move').checked = sv.autoMove;
+      document.getElementById('savings-wallet').innerHTML = '<option value="">Keep where it is (no wallet change)</option>'
+        + WALLETS.map(w => `<option value="${w.id}">${esc(w.name)}</option>`).join('');
+      document.getElementById('savings-wallet').value = getSavingsWallet() ? sv.savingsWallet : '';
       document.getElementById('savings-manual-amount').value = '';
       document.getElementById('savings-manual-note').value = '';
+      const dest = getSavingsWallet();
+      if (dest) {
+        document.getElementById('savings-move-from').innerHTML = WALLETS.filter(w => w.id !== dest.id)
+          .map(w => `<option value="${w.id}">From ${esc(w.name)}</option>`).join('');
+        document.getElementById('savings-move-from').value = pickSavingsSource(getLocalTodayStr().slice(0, 7), dest.id) || '';
+        const waiting = getSavingsWaiting();
+        document.getElementById('savings-move-amount').value = waiting > 0 ? String(waiting) : '';
+      }
       renderSavingsModal();
       openModal('modal-savings');
+    }
+
+    function renderSavingsBreakdown(cur) {
+      const el = document.getElementById('savings-breakdown');
+      const budgets = appState.budgets || [];
+      if (!budgets.length) {
+        el.innerHTML = '<div class="text-slate-500">No budget groups yet. Use "Edit budget groups" to add them, for example Necessary ৳20,000, Home ৳5,000, Personal ৳5,000.</div>';
+        return;
+      }
+      const t = computeMonthTotals(cur);
+      const rows = budgets.map(b => ({
+        name: b.name, cap: Number(b.limit) || 0,
+        spent: b.categories.reduce((a, c) => a + (t.categorySpendMap[c] || 0), 0)
+      }));
+      const inGroups = rows.reduce((a, r) => a + r.spent, 0);
+      const other = Math.max(0, Math.round((t.totalExpense - inGroups) * 100) / 100);
+      if (other > 0) rows.push({ name: 'Other (no budget group)', cap: 0, spent: other, other: true });
+      const totalCap = rows.reduce((a, r) => a + r.cap, 0);
+      const totalSpent = rows.reduce((a, r) => a + r.spent, 0);
+      const left = Math.round((totalCap - totalSpent) * 100) / 100;
+      const cell = 'px-2 py-1.5 tabular-nums text-right';
+      el.innerHTML = `
+        <div class="overflow-x-auto rounded-xl border border-slate-200">
+          <table class="w-full">
+            <thead class="bg-slate-50 text-slate-500"><tr><th class="px-2 py-1.5 text-left font-semibold">Group</th><th class="${cell} font-semibold">Budget</th><th class="${cell} font-semibold">Spent</th><th class="${cell} font-semibold">Left</th></tr></thead>
+            <tbody class="divide-y divide-slate-100">
+              ${rows.map(r => { const d = Math.round((r.cap - r.spent) * 100) / 100; return `
+                <tr><td class="px-2 py-1.5 font-semibold text-slate-800">${esc(r.name)}</td><td class="${cell}">${r.other ? '-' : formatBDT(r.cap)}</td><td class="${cell}">${formatBDT(r.spent)}</td><td class="${cell} font-bold ${d >= 0 ? 'text-emerald-700' : 'text-rose-600'}">${d >= 0 ? '' : '-'}${formatBDT(Math.abs(d))}</td></tr>`; }).join('')}
+              <tr class="bg-slate-50 font-bold"><td class="px-2 py-1.5">Total</td><td class="${cell}">${formatBDT(totalCap)}</td><td class="${cell}">${formatBDT(totalSpent)}</td><td class="${cell} ${left >= 0 ? 'text-emerald-700' : 'text-rose-600'}">${left >= 0 ? '' : '-'}${formatBDT(Math.abs(left))}</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="mt-1.5 text-slate-600">${left >= 0
+          ? `Unspent so far: <strong class="text-emerald-700">${formatBDT(left)}</strong>, saved on top of the floor when the month ends.`
+          : `Over budget by <strong class="text-rose-600">${formatBDT(-left)}</strong>. The locked floor is safe, but no extra is saved this month unless spending drops.`}</div>`;
     }
 
     function renderSavingsModal() {
@@ -3506,23 +3668,48 @@
       const balEl = document.getElementById('savings-balance');
       if (!balEl) return;
       const bal = getSavingsBalance();
-      const { totalLiquidity } = computeLiveBalances();
+      const { totalLiquidity, balances } = computeLiveBalances();
       balEl.textContent = formatBDT(bal);
-      document.getElementById('savings-free').textContent = `Free to spend (Net balance minus savings): ${formatBDT(totalLiquidity - bal)}`;
+      const dest = getSavingsWallet();
+      document.getElementById('savings-free').textContent =
+        `Free to spend (Net balance minus savings): ${formatBDT(totalLiquidity - bal)}`
+        + (dest ? ` • In ${dest.name} now: ${formatBDT(balances[dest.id] || 0)}` : '');
+
+      // plan check: income = floor + budgets
+      const caps = getTotalBudget();
+      const room = sv.monthlyIncome - sv.monthlyAmount;
+      let plan = `Plan: income ${formatBDT(sv.monthlyIncome)} = locked floor ${formatBDT(sv.monthlyAmount)} + budgets ${formatBDT(caps)}`;
+      if (sv.monthlyIncome > 0) {
+        if (caps > room) plan += ` ⚠️ budgets are ${formatBDT(caps - room)} too high for your income`;
+        else if (caps < room) plan += ` ℹ️ ${formatBDT(room - caps)} of income is not assigned to any budget`;
+        else plan += ' ✓ fits your income exactly';
+      }
+      document.getElementById('savings-plan-box').textContent = plan;
 
       const cur = getLocalTodayStr().slice(0, 7);
       const t = computeMonthTotals(cur);
-      const info = getSavingsMonthInfo(cur, getTotalBudget(), t.totalExpense);
+      const info = getSavingsMonthInfo(cur, caps, t.totalExpense);
       document.getElementById('savings-month-box').textContent = !sv.enabled
         ? 'Automatic savings is off.'
         : !info
           ? `Tracking starts from ${monthTitle(sv.startMonth)}.`
-          : `${monthTitle(cur)}: ${info.salary > 0 ? `+${formatBDT(info.salary)} after salary` : 'waiting for a Salary entry'} • unspent budget so far ${formatBDT(info.leftover)} (added when the month ends)`;
+          : `${monthTitle(cur)}: ${info.salary > 0 ? `locked floor ${formatBDT(info.salary)} saved` : 'waiting for a Salary entry'} • extra from unspent budget so far ${formatBDT(info.leftover)} → projected ${formatBDT(info.total)} this month`;
+      renderSavingsBreakdown(cur);
+
+      const moveBox = document.getElementById('savings-move-box');
+      moveBox.classList.toggle('hidden', !dest);
+      if (dest) {
+        const waiting = getSavingsWaiting();
+        document.getElementById('savings-move-title').textContent = waiting > 0
+          ? `${formatBDT(waiting)} is waiting to move to ${dest.name}`
+          : `Everything is in ${dest.name} ✓`;
+        document.getElementById('savings-move-hint').textContent = `Moved so far through the app: ${formatBDT(getSavingsMovedIn())}. A move is a normal wallet transfer, so it never counts as an expense.`;
+      }
 
       const listEl = document.getElementById('savings-history');
       const rows = [...sv.entries].sort((a, b) => String(b.date).localeCompare(String(a.date)));
       listEl.innerHTML = rows.length ? rows.map(e => {
-        const label = e.kind === 'salary' ? `💼 After salary • ${monthTitle(e.month)}`
+        const label = e.kind === 'salary' ? `🔒 Locked floor • ${monthTitle(e.month)}`
           : e.kind === 'leftover' ? `📉 Unspent budget • ${monthTitle(e.month)}`
           : (e.amount >= 0 ? '✍️ Added manually' : '✍️ Taken out');
         const detail = e.kind === 'leftover' && e.budget !== undefined
@@ -3535,6 +3722,7 @@
             </div>
             <div class="flex items-center gap-1 shrink-0">
               <span class="text-sm font-extrabold tabular-nums ${e.amount >= 0 ? 'text-emerald-600' : 'text-rose-600'}">${e.amount >= 0 ? '+' : '-'}${formatBDT(Math.abs(e.amount))}</span>
+              ${e.kind === 'leftover' ? `<button type="button" onclick="recalcSavingsEntry('${e.id}')" class="p-1.5 rounded-lg text-slate-500 hover:text-sky-700 hover:bg-sky-50 cursor-pointer" title="Recalculate from today's entries and budgets">🔄</button>` : ''}
               <button type="button" onclick="editSavingsEntry('${e.id}')" class="p-1.5 rounded-lg text-slate-500 hover:text-emerald-700 hover:bg-emerald-50 cursor-pointer" title="Change amount">✏️</button>
               <button type="button" onclick="deleteSavingsEntry('${e.id}')" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer" title="Delete">🗑️</button>
             </div>
@@ -3544,15 +3732,44 @@
 
     function saveSavingsSettings() {
       const sv = appState.savings;
-      const amt = parseFloat(document.getElementById('savings-monthly').value);
+      const floor = parseFloat(document.getElementById('savings-monthly').value);
+      const income = parseFloat(document.getElementById('savings-income').value);
       sv.enabled = document.getElementById('savings-enabled').checked;
-      sv.monthlyAmount = isNaN(amt) ? 5000 : Math.abs(amt);
+      sv.monthlyAmount = isNaN(floor) ? 5000 : Math.abs(floor);
+      sv.monthlyIncome = isNaN(income) ? 35000 : Math.abs(income);
       sv.salaryKeyword = (document.getElementById('savings-keyword').value.trim().toLowerCase()) || 'salary';
-      sv.deductOverspend = document.getElementById('savings-deduct').checked;
+      sv.savingsWallet = document.getElementById('savings-wallet').value;
+      sv.autoMove = document.getElementById('savings-auto-move').checked;
       syncSavings();
       saveState();
       renderAll();
+      openSavingsModalRefreshMove();
       showToast('Savings settings saved');
+    }
+
+    // After settings change, refresh the "Move now" controls without wiping other inputs
+    function openSavingsModalRefreshMove() {
+      const dest = getSavingsWallet();
+      if (!dest) return;
+      document.getElementById('savings-move-from').innerHTML = WALLETS.filter(w => w.id !== dest.id)
+        .map(w => `<option value="${w.id}">From ${esc(w.name)}</option>`).join('');
+      document.getElementById('savings-move-from').value = pickSavingsSource(getLocalTodayStr().slice(0, 7), dest.id) || '';
+      const waiting = getSavingsWaiting();
+      document.getElementById('savings-move-amount').value = waiting > 0 ? String(waiting) : '';
+    }
+
+    function moveSavingsNow() {
+      const dest = getSavingsWallet();
+      if (!dest) { showToast('Choose a savings wallet in Settings first.', 'error'); return; }
+      const amount = parseFloat(document.getElementById('savings-move-amount').value);
+      const from = document.getElementById('savings-move-from').value;
+      if (isNaN(amount) || amount <= 0) { showToast('Enter an amount to move.', 'error'); return; }
+      if (!from || from === dest.id || !WALLETS.some(w => w.id === from)) { showToast('Pick a different wallet to move from.', 'error'); return; }
+      createSavingsTransfer(Math.round(amount * 100) / 100, from, dest.id, getLocalTodayStr());
+      saveState();
+      renderAll();
+      openSavingsModalRefreshMove();
+      showToast(`Moved ${formatBDT(amount)} to ${dest.name}`);
     }
 
     function addSavingsManual(kind) {
@@ -3570,6 +3787,22 @@
       saveState();
       renderAll();
       showToast(`${signed >= 0 ? 'Added' : 'Took out'} ${formatBDT(Math.abs(signed))}. Savings ${formatBDT(getSavingsBalance())}`);
+    }
+
+    // A finished month is locked when first processed. Use this after fixing or adding late entries.
+    function recalcSavingsEntry(id) {
+      const e = appState.savings.entries.find(x => x.id === id && x.kind === 'leftover');
+      if (!e) return;
+      const budget = getTotalBudget();
+      const spent = computeMonthTotals(e.month).totalExpense;
+      const diff = Math.round((budget - spent) * 100) / 100;
+      e.budget = budget;
+      e.spent = spent;
+      e.amount = budget <= 0 ? 0 : Math.max(0, diff);
+      e.note = budget <= 0 ? 'No budget set' : (diff >= 0 ? 'Unspent budget' : 'Over budget: floor kept, no extra');
+      saveState();
+      renderAll();
+      showToast(`Recalculated ${monthTitle(e.month)}: extra ${formatBDT(e.amount)}`);
     }
 
     function editSavingsEntry(id) {
@@ -4079,6 +4312,7 @@
     function openBackupModal() {
       renderAutoBackupSnapshots();
       updateDailyFileLabel();
+      updateSyncUi();
       if (navigator.storage && navigator.storage.persisted) {
         navigator.storage.persisted().then(isPersisted => {
           const el = document.getElementById('storage-persist-status');
@@ -4186,6 +4420,151 @@
       const csv = '\uFEFF' + [headers.join(','), ...rows].join('\n');
       downloadFileBlob(csv, `takatrack-bd-report-${month}.csv`, 'text/csv;charset=utf-8;');
       showToast(`Exported ${month} CSV report!`);
+    }
+
+    // =========================================================================
+    // CLOUD SYNC (Cloudflare Pages Function at /api/sync, data kept in Workers KV)
+    // =========================================================================
+    const SYNC_URL = 'api/sync';
+    const SYNC_SECRET_KEY = 'takatrack_bd_sync_secret_v1';
+    const SYNC_META_KEY = 'takatrack_bd_sync_meta_v1';
+    let syncBusy = false;
+
+    function getSyncMeta() {
+      try {
+        const m = JSON.parse(localStorage.getItem(SYNC_META_KEY) || 'null');
+        if (m && typeof m === 'object') return { deviceId: String(m.deviceId || ''), lastSyncAt: Number(m.lastSyncAt) || 0, lastRev: Number(m.lastRev) || 0 };
+      } catch (e) { /* start fresh */ }
+      return { deviceId: '', lastSyncAt: 0, lastRev: 0 };
+    }
+
+    function saveSyncMeta(m) {
+      try { localStorage.setItem(SYNC_META_KEY, JSON.stringify(m)); } catch (e) { /* ignore */ }
+    }
+
+    function getDeviceId() {
+      const m = getSyncMeta();
+      if (!m.deviceId) { m.deviceId = 'dev_' + Math.random().toString(36).slice(2, 10); saveSyncMeta(m); }
+      return m.deviceId;
+    }
+
+    function getSavedSyncSecret() {
+      try { return localStorage.getItem(SYNC_SECRET_KEY) || ''; } catch (e) { return ''; }
+    }
+
+    function formatSyncTime(ms) {
+      const d = new Date(ms);
+      const p = n => String(n).padStart(2, '0');
+      return `${formatHumanDate(`${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`)}, ${p(d.getHours())}:${p(d.getMinutes())}`;
+    }
+
+    function updateSyncUi() {
+      const saved = !!getSavedSyncSecret();
+      const wrap = document.getElementById('sync-pass-wrap');
+      const savedBox = document.getElementById('sync-pass-saved');
+      if (wrap) wrap.classList.toggle('hidden', saved);
+      if (savedBox) savedBox.classList.toggle('hidden', !saved);
+      const last = document.getElementById('sync-last');
+      const m = getSyncMeta();
+      if (last) last.textContent = m.lastSyncAt ? `Last synced ${formatSyncTime(m.lastSyncAt)}` : 'Never synced';
+      ['sync-push-btn', 'sync-pull-btn'].forEach(id => {
+        const b = document.getElementById(id);
+        if (b) b.disabled = syncBusy;
+      });
+    }
+
+    function forgetSyncPassphrase() {
+      try { localStorage.removeItem(SYNC_SECRET_KEY); } catch (e) { /* ignore */ }
+      updateSyncUi();
+      showToast('Passphrase forgotten on this device', 'warning');
+    }
+
+    async function syncFetch(method, secret, { query = '', body = null } = {}) {
+      let res;
+      try {
+        res = await fetch(`${SYNC_URL}${query}`, {
+          method,
+          headers: { 'X-Sync-Secret': secret, ...(body ? { 'Content-Type': 'application/json' } : {}) },
+          body: body ? JSON.stringify(body) : undefined,
+          cache: 'no-store'
+        });
+      } catch (e) {
+        return { networkError: true };
+      }
+      let data = null;
+      try { data = await res.json(); } catch (e) { /* not JSON, e.g. a 404 page */ }
+      return { status: res.status, ok: res.ok, data };
+    }
+
+    // Turns a failed request into a plain message
+    function explainSyncFailure(r) {
+      if (r.networkError) return 'No connection. Check your internet and try again.';
+      if (r.status === 401) { try { localStorage.removeItem(SYNC_SECRET_KEY); } catch (e) { /* ignore */ } return 'Wrong passphrase. Enter it again.'; }
+      if (!r.data) return 'Cloud sync is not available at this address. Open the app from your Cloudflare site (the .pages.dev link).';
+      return r.data.message || 'Something went wrong. Please try again.';
+    }
+
+    function rememberSyncSecret(secret) {
+      try { localStorage.setItem(SYNC_SECRET_KEY, secret); } catch (e) { /* ignore */ }
+    }
+
+    function currentSyncSecret() {
+      return getSavedSyncSecret() || (document.getElementById('sync-pass')?.value || '').trim();
+    }
+
+    async function pushToCloud() {
+      if (syncBusy) return;
+      const secret = currentSyncSecret();
+      if (!secret) { showToast('Enter your sync passphrase first.', 'error'); document.getElementById('sync-pass')?.focus(); return; }
+      syncBusy = true; updateSyncUi();
+      try {
+        const meta = getSyncMeta();
+        const payload = { data: appState, deviceId: getDeviceId(), baseRev: meta.lastRev };
+        let r = await syncFetch('POST', secret, { body: payload });
+        if (r.status === 409 && r.data && r.data.error === 'conflict') {
+          const c = r.data.cloud || {};
+          const other = c.deviceId && c.deviceId !== getDeviceId();
+          const ok = confirm(`The cloud copy is newer than what this device last synced (saved ${c.updatedAt ? formatSyncTime(c.updatedAt) : 'earlier'}${other ? ', from another device' : ''}).\n\nPushing now REPLACES it with this device's data.\n\nTip: choose Cancel, then Pull first to get the latest.`);
+          if (!ok) return;
+          r = await syncFetch('POST', secret, { body: { ...payload, force: true } });
+        }
+        if (!r.ok || !r.data || !r.data.ok) { showToast(explainSyncFailure(r), 'error'); return; }
+        rememberSyncSecret(secret);
+        saveSyncMeta({ ...getSyncMeta(), deviceId: getDeviceId(), lastSyncAt: r.data.updatedAt, lastRev: r.data.rev });
+        showToast(`Pushed to cloud (${appState.transactions.length} entries)`);
+      } finally {
+        syncBusy = false; updateSyncUi();
+      }
+    }
+
+    async function pullFromCloud() {
+      if (syncBusy) return;
+      const secret = currentSyncSecret();
+      if (!secret) { showToast('Enter your sync passphrase first.', 'error'); document.getElementById('sync-pass')?.focus(); return; }
+      syncBusy = true; updateSyncUi();
+      try {
+        const r = await syncFetch('GET', secret);
+        if (!r.ok || !r.data || !r.data.ok) { showToast(explainSyncFailure(r), 'error'); return; }
+        rememberSyncSecret(secret);
+        if (!r.data.exists) { showToast('Nothing in the cloud yet. Push from your main device first.', 'warning'); return; }
+        const cloud = r.data.data;
+        if (!cloud || !Array.isArray(cloud.transactions) || typeof cloud.startingBalances !== 'object') {
+          showToast('The cloud copy could not be read, so nothing was changed.', 'error');
+          return;
+        }
+        const ok = confirm(`Replace this device's data with the cloud copy saved ${formatSyncTime(r.data.updatedAt)} (${cloud.transactions.length} entries)?\n\nYour current data is kept first as a restore point in the auto-backup list.`);
+        if (!ok) return;
+        recordAutoBackupSnapshot();
+        appState = migrateWalletSchema(cloud);
+        topUpRecurringEntries();
+        saveState();
+        refreshWalletSelects(true);
+        renderAll();
+        saveSyncMeta({ ...getSyncMeta(), deviceId: getDeviceId(), lastSyncAt: r.data.updatedAt, lastRev: r.data.rev });
+        showToast(`Pulled from cloud (${appState.transactions.length} entries)`);
+      } finally {
+        syncBusy = false; updateSyncUi();
+      }
     }
 
     // ---- Daily backup file (saved to phone Downloads, once per day, on first tap) ----
@@ -4337,6 +4716,7 @@
     function renderAll() {
       refreshWalletSelects();
       if (syncSavings()) saveState();
+      if (savingsToastMsg) { showToast(savingsToastMsg); savingsToastMsg = ''; }
       renderTopWalletBar();
       if (!document.getElementById('modal-savings')?.classList.contains('hidden')) renderSavingsModal();
       renderDailyRoutine();
@@ -4386,6 +4766,7 @@
       renderAll();
       probeCustomIcons();
       updateDailyFileLabel();
+      updateSyncUi();
       armDailyFileBackup();
       onRecFrequencyChange();
       setFillMode('add');

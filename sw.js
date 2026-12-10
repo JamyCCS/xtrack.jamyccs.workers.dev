@@ -1,6 +1,6 @@
 // TakaTrack BD service worker: makes the app load offline.
 // Bump VERSION when you want every phone to drop its old cache.
-const VERSION = 'takatrack-v6';
+const VERSION = 'takatrack-v7';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
 const CDN = [
   'https://cdn.tailwindcss.com',
@@ -32,6 +32,7 @@ self.addEventListener('fetch', event => {
   const req = event.request;
   if (req.method !== 'GET') return;
   const sameOrigin = new URL(req.url).origin === self.location.origin;
+  if (sameOrigin && new URL(req.url).pathname.includes('/api/')) return; // cloud sync must always go to the network
 
   if (sameOrigin) {
     // Network first so updated files show up; fall back to cache when offline.
