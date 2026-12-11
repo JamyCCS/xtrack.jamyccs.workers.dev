@@ -89,6 +89,7 @@
 
       <!-- Compact Live Total Pill + Gear Options Pop-up -->
       <div class="flex items-center gap-2 relative">
+        <button type="button" id="sync-indicator" onclick="openBackupModal()" class="hidden px-2 h-9 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs text-slate-100 flex items-center justify-center cursor-pointer" title="Cloud sync" aria-label="Cloud sync status">☁️</button>
         <button onclick="switchTab('report')" id="header-report-btn" class="px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-100 flex items-center gap-1.5 transition cursor-pointer" title="Monthly Report" aria-label="Monthly Report">
           <span data-icon="tab-report" data-icon-size="w-4 h-4">📊</span>
           <span class="hidden sm:inline text-xs font-semibold">Monthly Report</span>
@@ -1109,11 +1110,16 @@
           <span>🔑 Passphrase saved on this device</span>
           <button type="button" onclick="forgetSyncPassphrase()" class="px-2.5 py-1 rounded-lg bg-white border border-sky-200 hover:bg-sky-100 text-sky-800 cursor-pointer">Forget</button>
         </div>
+        <label class="flex items-start gap-2 text-[11px] font-semibold text-sky-900 cursor-pointer">
+          <input type="checkbox" id="sync-auto" checked onchange="toggleAutoSync(this.checked)" class="w-4 h-4 mt-0.5 accent-sky-600" />
+          <span>Auto sync: load the latest when I open the app, and save a few seconds after each change</span>
+        </label>
+        <button type="button" id="sync-now-btn" onclick="syncNow()" class="w-full py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-semibold shadow-xs cursor-pointer disabled:opacity-50">🔄 Sync now</button>
         <div class="grid grid-cols-2 gap-2">
-          <button type="button" id="sync-push-btn" onclick="pushToCloud()" class="py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-semibold shadow-xs cursor-pointer disabled:opacity-50">⬆️ Push to Cloud</button>
-          <button type="button" id="sync-pull-btn" onclick="pullFromCloud()" class="py-2 rounded-xl bg-white border border-sky-300 hover:bg-sky-100 text-sky-900 text-xs font-semibold shadow-xs cursor-pointer disabled:opacity-50">⬇️ Pull from Cloud</button>
+          <button type="button" id="sync-push-btn" onclick="pushToCloud(true)" class="py-2 rounded-xl bg-white border border-rose-300 hover:bg-rose-50 text-rose-800 text-xs font-semibold shadow-xs cursor-pointer disabled:opacity-50">⬆️ Force push</button>
+          <button type="button" id="sync-pull-btn" onclick="pullFromCloud()" class="py-2 rounded-xl bg-white border border-rose-300 hover:bg-rose-50 text-rose-800 text-xs font-semibold shadow-xs cursor-pointer disabled:opacity-50">⬇️ Force pull</button>
         </div>
-        <p class="text-[11px] text-sky-900/80"><strong>Push</strong> sends this device's data to the cloud. <strong>Pull</strong> replaces this device's data with the cloud copy (a restore point is kept first). On a second device, always Pull before you add anything. After a Push, other devices may need up to a minute to see it.</p>
+        <p class="text-[11px] text-sky-900/80"><strong>Sync now</strong> does the right thing by itself: it loads the cloud copy if it is newer, or saves this device if it has changes. <strong>Force push</strong> replaces the cloud copy with this device. <strong>Force pull</strong> replaces this device with the cloud copy (a restore point is kept first). The ☁️ in the top bar shows the sync state.</p>
       </div>
 
       <!-- Daily backup file to phone Downloads -->
@@ -1674,6 +1680,7 @@
     }
 
     function saveState() {
+      markSyncDirty();
       try {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
         recordAutoBackupSnapshot();
@@ -4433,9 +4440,9 @@
     function getSyncMeta() {
       try {
         const m = JSON.parse(localStorage.getItem(SYNC_META_KEY) || 'null');
-        if (m && typeof m === 'object') return { deviceId: String(m.deviceId || ''), lastSyncAt: Number(m.lastSyncAt) || 0, lastRev: Number(m.lastRev) || 0 };
+        if (m && typeof m === 'object') return { deviceId: String(m.deviceId || ''), lastSyncAt: Number(m.lastSyncAt) || 0, lastRev: Number(m.lastRev) || 0, auto: m.auto !== false };
       } catch (e) { /* start fresh */ }
-      return { deviceId: '', lastSyncAt: 0, lastRev: 0 };
+      return { deviceId: '', lastSyncAt: 0, lastRev: 0, auto: true };
     }
 
     function saveSyncMeta(m) {
@@ -4464,13 +4471,36 @@
       const savedBox = document.getElementById('sync-pass-saved');
       if (wrap) wrap.classList.toggle('hidden', saved);
       if (savedBox) savedBox.classList.toggle('hidden', !saved);
-      const last = document.getElementById('sync-last');
       const m = getSyncMeta();
-      if (last) last.textContent = m.lastSyncAt ? `Last synced ${formatSyncTime(m.lastSyncAt)}` : 'Never synced';
-      ['sync-push-btn', 'sync-pull-btn'].forEach(id => {
+      const last = document.getElementById('sync-last');
+      if (last) last.textContent = m.lastSyncAt ? `Last synced ${formatSyncTime(m.lastSyncAt)}${m.auto ? ' • Auto on' : ' • Auto off'}` : 'Never synced';
+      const auto = document.getElementById('sync-auto');
+      if (auto) auto.checked = m.auto;
+      ['sync-push-btn', 'sync-pull-btn', 'sync-now-btn'].forEach(id => {
         const b = document.getElementById(id);
         if (b) b.disabled = syncBusy;
       });
+      renderSyncIndicator();
+    }
+
+    // The ☁️ in the top bar: hidden until a passphrase is saved
+    let syncState = 'ok';
+    function setSyncIndicator(state) { syncState = state; renderSyncIndicator(); }
+    function renderSyncIndicator() {
+      const el = document.getElementById('sync-indicator');
+      if (!el) return;
+      el.classList.toggle('hidden', !getSavedSyncSecret());
+      const states = {
+        ok: ['☁️✓', 'Cloud sync: up to date'],
+        busy: ['☁️…', 'Cloud sync: syncing'],
+        pending: ['☁️↑', 'Cloud sync: changes waiting to upload'],
+        offline: ['☁️✕', 'Cloud sync: offline, will retry when you open the app'],
+        error: ['☁️⚠️', 'Cloud sync problem. Tap for details'],
+        conflict: ['☁️⚠️', 'Cloud sync: both this device and the cloud changed. Tap to decide']
+      };
+      const [text, title] = states[syncState] || states.ok;
+      el.textContent = text;
+      el.title = title;
     }
 
     function forgetSyncPassphrase() {
@@ -4508,30 +4538,119 @@
       try { localStorage.setItem(SYNC_SECRET_KEY, secret); } catch (e) { /* ignore */ }
     }
 
+    // ---- change tracking: "dirty" = this device has edits the cloud does not have ----
+    const SYNC_DIRTY_KEY = 'takatrack_bd_sync_dirty_v1';
+    const SYNC_PUSHCOUNT_KEY = 'takatrack_bd_sync_pushcount_v1';
+    const AUTO_PUSH_DELAY_MS = 4000;
+    const AUTO_PUSH_DAILY_CAP = 300; // Cloudflare's free KV plan allows 1,000 writes a day
+    const AUTO_SYNC_MIN_GAP_MS = 30000;
+    let syncSuppress = 0;     // while above 0, saves are NOT counted as edits (start-up, loading the cloud copy)
+    let syncChangeSeq = 0;
+    let autoPushTimer = null;
+    let lastAutoSyncAt = 0;
+    let syncErrorShown = false;
+    let syncCapShown = false;
+
+    function setSyncDirty(on) {
+      try { if (on) localStorage.setItem(SYNC_DIRTY_KEY, '1'); else localStorage.removeItem(SYNC_DIRTY_KEY); } catch (e) { /* ignore */ }
+    }
+
+    function isSyncDirty() {
+      let flag = false;
+      try { flag = localStorage.getItem(SYNC_DIRTY_KEY) === '1'; } catch (e) { /* ignore */ }
+      // Data that was never synced counts as "changed", so it is never silently replaced
+      return flag || (getSyncMeta().lastRev === 0 && !!appState && hasMeaningfulData());
+    }
+
+    function markSyncDirty() {
+      if (syncSuppress > 0) return;
+      syncChangeSeq++;
+      setSyncDirty(true);
+      scheduleAutoPush();
+    }
+
+    function autoSyncEnabled() { return getSyncMeta().auto !== false; }
+
+    function toggleAutoSync(on) {
+      saveSyncMeta({ ...getSyncMeta(), auto: !!on });
+      updateSyncUi();
+      showToast(on ? 'Auto sync is on' : 'Auto sync is off', on ? 'success' : 'warning');
+      if (on) autoSyncOnOpen({ force: true });
+    }
+
+    function todayAutoPushCount() {
+      try {
+        const c = JSON.parse(localStorage.getItem(SYNC_PUSHCOUNT_KEY) || 'null');
+        return c && c.date === getLocalTodayStr() ? Number(c.count) || 0 : 0;
+      } catch (e) { return 0; }
+    }
+
+    function bumpAutoPushCount() {
+      try { localStorage.setItem(SYNC_PUSHCOUNT_KEY, JSON.stringify({ date: getLocalTodayStr(), count: todayAutoPushCount() + 1 })); } catch (e) { /* ignore */ }
+    }
+
+    // ---- the two basic moves ----
+    async function performPush(secret, { force = false } = {}) {
+      const meta = getSyncMeta();
+      const seq = syncChangeSeq;
+      const r = await syncFetch('POST', secret, { body: { data: appState, deviceId: getDeviceId(), baseRev: meta.lastRev, ...(force ? { force: true } : {}) } });
+      if (r.ok && r.data && r.data.ok) {
+        rememberSyncSecret(secret);
+        saveSyncMeta({ ...getSyncMeta(), deviceId: getDeviceId(), lastSyncAt: r.data.updatedAt, lastRev: r.data.rev });
+        if (syncChangeSeq === seq) setSyncDirty(false); else scheduleAutoPush(); // edited while uploading
+        return { ok: true, entries: appState.transactions.length };
+      }
+      if (r.status === 409 && r.data && r.data.error === 'conflict') return { conflict: r.data.cloud || {} };
+      return { failed: r };
+    }
+
+    async function performPull(secret, { confirmFirst = false } = {}) {
+      const r = await syncFetch('GET', secret);
+      if (!r.ok || !r.data || !r.data.ok) return { failed: r };
+      rememberSyncSecret(secret);
+      if (!r.data.exists) return { empty: true };
+      const cloud = r.data.data;
+      if (!cloud || !Array.isArray(cloud.transactions) || typeof cloud.startingBalances !== 'object') return { invalid: true };
+      if (confirmFirst && !confirm(`Replace this device's data with the cloud copy saved ${formatSyncTime(r.data.updatedAt)} (${cloud.transactions.length} entries)?\n\nYour current data is kept first as a restore point in the auto-backup list.`)) return { declined: true };
+      recordAutoBackupSnapshot();
+      syncSuppress++;
+      try {
+        appState = migrateWalletSchema(cloud);
+        topUpRecurringEntries();
+        saveState();
+        refreshWalletSelects(true);
+        renderAll();
+      } finally {
+        syncSuppress--;
+      }
+      saveSyncMeta({ ...getSyncMeta(), deviceId: getDeviceId(), lastSyncAt: r.data.updatedAt, lastRev: r.data.rev });
+      setSyncDirty(false);
+      return { ok: true, entries: cloud.transactions.length };
+    }
+
     function currentSyncSecret() {
       return getSavedSyncSecret() || (document.getElementById('sync-pass')?.value || '').trim();
     }
 
-    async function pushToCloud() {
+    // ---- buttons ----
+    async function pushToCloud(force = false) {
       if (syncBusy) return;
       const secret = currentSyncSecret();
       if (!secret) { showToast('Enter your sync passphrase first.', 'error'); document.getElementById('sync-pass')?.focus(); return; }
-      syncBusy = true; updateSyncUi();
+      if (force && !confirm("Force push: REPLACE the cloud copy with this device's data?\n\nAnything that exists only in the cloud will be lost.")) return;
+      syncBusy = true; setSyncIndicator('busy'); updateSyncUi();
       try {
-        const meta = getSyncMeta();
-        const payload = { data: appState, deviceId: getDeviceId(), baseRev: meta.lastRev };
-        let r = await syncFetch('POST', secret, { body: payload });
-        if (r.status === 409 && r.data && r.data.error === 'conflict') {
-          const c = r.data.cloud || {};
+        let res = await performPush(secret, { force });
+        if (res.conflict) {
+          const c = res.conflict;
           const other = c.deviceId && c.deviceId !== getDeviceId();
           const ok = confirm(`The cloud copy is newer than what this device last synced (saved ${c.updatedAt ? formatSyncTime(c.updatedAt) : 'earlier'}${other ? ', from another device' : ''}).\n\nPushing now REPLACES it with this device's data.\n\nTip: choose Cancel, then Pull first to get the latest.`);
-          if (!ok) return;
-          r = await syncFetch('POST', secret, { body: { ...payload, force: true } });
+          if (!ok) { setSyncIndicator('conflict'); return; }
+          res = await performPush(secret, { force: true });
         }
-        if (!r.ok || !r.data || !r.data.ok) { showToast(explainSyncFailure(r), 'error'); return; }
-        rememberSyncSecret(secret);
-        saveSyncMeta({ ...getSyncMeta(), deviceId: getDeviceId(), lastSyncAt: r.data.updatedAt, lastRev: r.data.rev });
-        showToast(`Pushed to cloud (${appState.transactions.length} entries)`);
+        if (!res.ok) { showToast(explainSyncFailure(res.failed), 'error'); setSyncIndicator('error'); return; }
+        setSyncIndicator('ok');
+        showToast(`Pushed to cloud (${res.entries} entries)`);
       } finally {
         syncBusy = false; updateSyncUi();
       }
@@ -4541,27 +4660,125 @@
       if (syncBusy) return;
       const secret = currentSyncSecret();
       if (!secret) { showToast('Enter your sync passphrase first.', 'error'); document.getElementById('sync-pass')?.focus(); return; }
-      syncBusy = true; updateSyncUi();
+      syncBusy = true; setSyncIndicator('busy'); updateSyncUi();
       try {
-        const r = await syncFetch('GET', secret);
-        if (!r.ok || !r.data || !r.data.ok) { showToast(explainSyncFailure(r), 'error'); return; }
-        rememberSyncSecret(secret);
-        if (!r.data.exists) { showToast('Nothing in the cloud yet. Push from your main device first.', 'warning'); return; }
-        const cloud = r.data.data;
-        if (!cloud || !Array.isArray(cloud.transactions) || typeof cloud.startingBalances !== 'object') {
-          showToast('The cloud copy could not be read, so nothing was changed.', 'error');
+        const res = await performPull(secret, { confirmFirst: true });
+        if (res.failed) { showToast(explainSyncFailure(res.failed), 'error'); setSyncIndicator('error'); return; }
+        if (res.empty) { showToast('Nothing in the cloud yet. Push from your main device first.', 'warning'); setSyncIndicator('ok'); return; }
+        if (res.invalid) { showToast('The cloud copy could not be read, so nothing was changed.', 'error'); setSyncIndicator('error'); return; }
+        if (res.declined) { setSyncIndicator(isSyncDirty() ? 'pending' : 'ok'); return; }
+        setSyncIndicator('ok');
+        showToast(`Pulled from cloud (${res.entries} entries)`);
+      } finally {
+        syncBusy = false; updateSyncUi();
+      }
+    }
+
+    function syncNow() { return autoSyncOnOpen({ manual: true }); }
+
+    // ---- automatic sync ----
+    // Open / return to the app: ask the cloud (tiny request) what version it has, then
+    //   same version + changes here  -> save them
+    //   newer version + no changes here -> load it silently
+    //   newer version + changes here    -> ask (never overwrite quietly)
+    async function autoSyncOnOpen({ manual = false, force = false } = {}) {
+      if (syncBusy) return;
+      if (!manual && !autoSyncEnabled()) return;
+      const secret = manual ? currentSyncSecret() : getSavedSyncSecret();
+      if (!secret) {
+        if (manual) { showToast('Enter your sync passphrase first.', 'error'); document.getElementById('sync-pass')?.focus(); }
+        return;
+      }
+      if (!manual && !force && Date.now() - lastAutoSyncAt < AUTO_SYNC_MIN_GAP_MS) return;
+      lastAutoSyncAt = Date.now();
+      syncBusy = true; setSyncIndicator('busy'); updateSyncUi();
+      try {
+        const m = await syncFetch('GET', secret, { query: '?meta=1' });
+        if (m.networkError) { setSyncIndicator('offline'); if (manual) showToast('No connection. Check your internet and try again.', 'error'); return; }
+        if (!m.ok || !m.data || !m.data.ok) {
+          setSyncIndicator('error');
+          if (manual || !syncErrorShown) { showToast(explainSyncFailure(m), 'error'); syncErrorShown = true; }
+          renderSyncIndicator();
           return;
         }
-        const ok = confirm(`Replace this device's data with the cloud copy saved ${formatSyncTime(r.data.updatedAt)} (${cloud.transactions.length} entries)?\n\nYour current data is kept first as a restore point in the auto-backup list.`);
-        if (!ok) return;
-        recordAutoBackupSnapshot();
-        appState = migrateWalletSchema(cloud);
-        topUpRecurringEntries();
-        saveState();
-        refreshWalletSelects(true);
-        renderAll();
-        saveSyncMeta({ ...getSyncMeta(), deviceId: getDeviceId(), lastSyncAt: r.data.updatedAt, lastRev: r.data.rev });
-        showToast(`Pulled from cloud (${appState.transactions.length} entries)`);
+        rememberSyncSecret(secret);
+        const cloud = m.data;
+        const meta = getSyncMeta();
+        const dirty = isSyncDirty();
+
+        if (!cloud.exists) {
+          if (!hasMeaningfulData()) { setSyncIndicator('ok'); if (manual) showToast('Nothing to sync yet.', 'warning'); return; }
+          await finishPush(await performPush(secret), secret, manual);
+          return;
+        }
+        if (cloud.rev === meta.lastRev) {
+          if (dirty) { await finishPush(await performPush(secret), secret, manual); return; }
+          setSyncIndicator('ok');
+          if (manual) showToast('Already up to date');
+          return;
+        }
+        if (!dirty) {
+          const res = await performPull(secret);
+          if (res.ok) { setSyncIndicator('ok'); showToast(`Updated from cloud (${res.entries} entries)`); }
+          else { setSyncIndicator('error'); showToast(res.invalid ? 'The cloud copy could not be read, so nothing was changed.' : explainSyncFailure(res.failed || {}), 'error'); }
+          return;
+        }
+        await resolveSyncConflict(cloud, secret);
+      } finally {
+        syncBusy = false; updateSyncUi();
+      }
+    }
+
+    async function finishPush(res, secret, manual) {
+      if (res.ok) { setSyncIndicator('ok'); if (manual) showToast(`Saved to cloud (${res.entries} entries)`); return; }
+      if (res.conflict) { await resolveSyncConflict(res.conflict, secret); return; }
+      if (res.failed && res.failed.networkError) {
+        // Being offline is normal on a phone: just show it on the ☁️ and retry on the next open
+        setSyncIndicator('offline');
+        if (manual) showToast('No connection. Check your internet and try again.', 'error');
+        return;
+      }
+      setSyncIndicator('error');
+      if (manual || !syncErrorShown) { showToast(explainSyncFailure(res.failed || {}), 'error'); syncErrorShown = true; }
+    }
+
+    // Both this device and the cloud have changes the other lacks
+    async function resolveSyncConflict(cloudInfo, secret) {
+      const other = cloudInfo.deviceId && cloudInfo.deviceId !== getDeviceId();
+      const when = cloudInfo.updatedAt ? formatSyncTime(cloudInfo.updatedAt) : 'earlier';
+      const useCloud = confirm(`This device and the cloud both have changes the other does not have (cloud saved ${when}${other ? ', from another device' : ''}).\n\nOK = load the CLOUD copy (this device's data is kept first as a restore point).\nCancel = keep this device's data for now. Use Force push in Tools & Backup if you want to overwrite the cloud instead.`);
+      if (!useCloud) { setSyncIndicator('conflict'); return; }
+      const res = await performPull(secret);
+      if (res.ok) { setSyncIndicator('ok'); showToast(`Loaded the cloud copy (${res.entries} entries). Your previous data is in the auto-backup list.`); }
+      else { setSyncIndicator('error'); showToast(explainSyncFailure(res.failed || {}), 'error'); }
+    }
+
+    // Saves a few seconds after the last edit (edits in a burst become one upload)
+    function scheduleAutoPush() {
+      if (!getSavedSyncSecret() || !autoSyncEnabled()) return;
+      setSyncIndicator('pending');
+      clearTimeout(autoPushTimer);
+      autoPushTimer = setTimeout(autoPushNow, AUTO_PUSH_DELAY_MS);
+    }
+
+    function flushAutoPush() {
+      if (autoPushTimer) { clearTimeout(autoPushTimer); autoPushTimer = null; autoPushNow(); }
+    }
+
+    async function autoPushNow() {
+      autoPushTimer = null;
+      const secret = getSavedSyncSecret();
+      if (!autoSyncEnabled() || !secret || !isSyncDirty()) return;
+      if (syncBusy) { autoPushTimer = setTimeout(autoPushNow, AUTO_PUSH_DELAY_MS); return; }
+      if (todayAutoPushCount() >= AUTO_PUSH_DAILY_CAP) {
+        setSyncIndicator('error');
+        if (!syncCapShown) { showToast('Auto-save to the cloud is paused for today (daily limit). Use Sync now when you need it.', 'warning'); syncCapShown = true; }
+        return;
+      }
+      syncBusy = true; setSyncIndicator('busy'); updateSyncUi();
+      try {
+        bumpAutoPushCount();
+        await finishPush(await performPush(secret), secret, false);
       } finally {
         syncBusy = false; updateSyncUi();
       }
@@ -4731,6 +4948,7 @@
     }
 
     window.addEventListener('DOMContentLoaded', () => {
+      syncSuppress++; // start-up housekeeping below is not a user edit
       appState = loadState();
       activeJournalDate = getLocalTodayStr();
       if (topUpRecurringEntries() > 0) saveState();
@@ -4772,16 +4990,26 @@
       setFillMode('add');
       setRecPastStatus('actual');
       document.addEventListener('visibilitychange', () => {
-        if (document.hidden) return;
+        if (document.hidden) { flushAutoPush(); return; } // leaving the app: upload right away
         armDailyFileBackup();
-        const moreEntries = topUpRecurringEntries() > 0;
-        const moreSavings = syncSavings();
-        if (moreEntries || moreSavings) { saveState(); renderAll(); }
+        syncSuppress++;
+        try {
+          const moreEntries = topUpRecurringEntries() > 0;
+          const moreSavings = syncSavings();
+          if (moreEntries || moreSavings) { saveState(); renderAll(); }
+        } finally {
+          syncSuppress--;
+        }
+        autoSyncOnOpen();
       });
 
       if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
         navigator.serviceWorker.register('sw.js').catch(() => {});
       }
+
+      syncSuppress = Math.max(0, syncSuppress - 1);
+      renderSyncIndicator();
+      autoSyncOnOpen(); // fetch the latest from the cloud right after opening
     });
   </script>
 </body>
