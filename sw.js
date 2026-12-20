@@ -1,6 +1,6 @@
 // TakaTrack BD service worker: makes the app load offline.
 // Bump VERSION when you want every phone to drop its old cache.
-const VERSION = 'takatrack-v7';
+const VERSION = 'takatrack-v11';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
 const CDN = [
   'https://cdn.tailwindcss.com',
