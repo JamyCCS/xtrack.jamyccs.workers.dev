@@ -12,8 +12,9 @@
   <meta name="apple-mobile-web-app-title" content="TakaTrack BD" />
   <meta name="mobile-web-app-capable" content="yes" />
   <title>TakaTrack BD — Daily Finance Journal & BDT Budget Tracker</title>
-  <script src="https://cdn.tailwindcss.com"></script>
-  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="chart.umd.js"></script>
+  <script>window.Chart || document.write('<script src="https://cdn.jsdelivr.net/npm/chart.js@4.6.3/dist/chart.umd.js"><\/script>');</script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -65,6 +66,13 @@
   </style>
 </head>
 <body class="min-h-screen flex flex-col bg-slate-50 text-slate-900 selection:bg-emerald-100 selection:text-emerald-900">
+  <!-- Shown only if a save fails -->
+  <div id="save-warning" class="hidden fixed top-0 inset-x-0 z-[60] bg-rose-600 text-white px-4 py-2.5 shadow-lg" role="alert">
+    <div class="max-w-3xl mx-auto flex flex-wrap items-center justify-between gap-2 text-xs font-semibold">
+      <span id="save-warning-text"></span>
+      <button type="button" onclick="exportDataJSON()" class="px-3 py-1.5 rounded-lg bg-white text-rose-700 font-bold cursor-pointer">Download backup</button>
+    </div>
+  </div>
 
   <!-- Toast Notification Container -->
   <div id="toast-container" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 pointer-events-none"></div>
@@ -950,6 +958,19 @@
     </div>
   </div>
 
+  <!-- Recovery: saved data unreadable, or an empty app with backups -->
+  <div id="modal-recovery" class="hidden fixed inset-0 z-[70] bg-slate-950/70 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl w-full max-w-md p-5 shadow-2xl border border-slate-200 max-h-[92vh] overflow-y-auto">
+      <h3 id="recovery-title" class="font-bold text-slate-900 text-base"></h3>
+      <p id="recovery-text" class="text-xs text-slate-600 mt-1"></p>
+      <div id="recovery-list" class="mt-3 space-y-2"></div>
+      <div class="mt-4 space-y-2">
+        <button type="button" id="recovery-download" onclick="exportUnreadableData()" class="hidden w-full py-2 rounded-xl bg-white border border-slate-300 hover:bg-slate-50 text-xs font-semibold text-slate-800 cursor-pointer">Download the unreadable data (to keep or send for help)</button>
+        <button type="button" onclick="startFreshFromRecovery()" class="w-full py-2 rounded-xl bg-white border border-rose-300 hover:bg-rose-50 text-xs font-semibold text-rose-800 cursor-pointer"><span id="recovery-fresh-label">Start fresh</span></button>
+      </div>
+    </div>
+  </div>
+
   <!-- 1b. Edit Entry Modal -->
   <div id="modal-settle-wallet" class="hidden fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
     <div class="bg-white rounded-2xl max-w-md w-full p-5 sm:p-6 shadow-2xl border border-slate-200 max-h-[92vh] overflow-y-auto">
@@ -1128,7 +1149,7 @@
         <div class="flex items-center justify-between">
           <div class="flex items-center gap-2">
             <span class="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse"></span>
-            <span class="text-xs font-bold text-emerald-950">LocalStorage Auto-Backup Active</span>
+            <span class="text-xs font-bold text-emerald-950">Automatic backups are on</span>
           </div>
           <span id="autobackup-last-time" class="text-[11px] font-semibold text-emerald-800">Just now</span>
         </div>
@@ -1141,7 +1162,7 @@
 
         <!-- Auto-Backup Snapshots List -->
         <div class="pt-1">
-          <div class="text-[11px] font-bold text-slate-700 mb-1.5">Recent Auto-Saved Snapshots on This Device:</div>
+          <div class="text-[11px] font-bold text-slate-700 mb-1.5">Automatic backups on this device (one a day, plus one before big changes):</div>
           <div id="autobackup-snapshots-list" class="space-y-1.5 max-h-40 overflow-y-auto pr-1">
             <!-- Populated by JS -->
           </div>
@@ -1225,7 +1246,6 @@
     // =========================================================================
     const STORAGE_KEY = 'takatrack_bd_v1';
     const AUTOBACKUP_KEY = 'takatrack_bd_autobackups_v1';
-    const MAX_AUTO_SNAPSHOTS = 8;
 
     // Original Brand SVG Icons for ABL, SCBL, bKash, Nagad, Rocket & Physical Wallet
     const WALLET_ICONS = {
@@ -1760,61 +1780,330 @@
       return merged;
     }
 
-    function loadState() {
+    // =========================================================================
+    // SAVING, BACKUPS AND RECOVERY
+    // - Your data is saved in the browser's localStorage after every change.
+    // - Automatic backups live in IndexedDB (much more room): one per day plus one before risky actions.
+    // - If saved data cannot be read, it is NEVER written over. You are asked what to do.
+    // =========================================================================
+    const LEGACY_SNAP_KEY = AUTOBACKUP_KEY;                       // old place of the snapshots (localStorage)
+    const SNAP_FALLBACK_KEY = 'takatrack_bd_snaps_fallback_v1';   // only if IndexedDB is not available
+    const UNREADABLE_KEY = 'takatrack_bd_v1_unreadable';          // untouched copy of data that could not be read
+    const SNAP_DAY_KEY = 'takatrack_bd_lastsnapday_v1';
+    const SNAP_LIMITS = { daily: 14, safety: 10, manual: 5, legacy: 3 };
+    const SNAP_KIND_LABEL = { daily: '🗓 Daily', safety: '🛡 Before a big change', manual: '✋ Manual', legacy: '📦 Older' };
+    let storageBlocked = false;   // true while the saved data could not be read: nothing is saved over it
+    let unreadableRaw = '';
+
+    function meaningfulState(st) {
+      if (!st || typeof st !== 'object') return false;
+      const sb = st.startingBalances || {};
+      return (Array.isArray(st.transactions) && st.transactions.length > 0) || Object.values(sb).some(v => Number(v) !== 0);
+    }
+
+    // ---- snapshot storage: IndexedDB, with a small localStorage fallback ----
+    let snapDbPromise = null;
+    function openSnapDb() {
+      if (snapDbPromise) return snapDbPromise;
+      snapDbPromise = new Promise((resolve, reject) => {
+        if (typeof indexedDB === 'undefined' || !indexedDB) { reject(new Error('IndexedDB is not available')); return; }
+        let req;
+        try { req = indexedDB.open('takatrack_bd', 1); } catch (e) { reject(e); return; }
+        req.onupgradeneeded = () => {
+          if (!req.result.objectStoreNames.contains('snapshots')) req.result.createObjectStore('snapshots', { keyPath: 'id' });
+        };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error || new Error('IndexedDB could not be opened'));
+        req.onblocked = () => reject(new Error('IndexedDB is blocked'));
+      });
+      snapDbPromise.catch(() => { snapDbPromise = null; }); // allow a retry later
+      return snapDbPromise;
+    }
+
+    function idbRun(mode, work) {
+      return openSnapDb().then(db => new Promise((resolve, reject) => {
+        const tx = db.transaction('snapshots', mode);
+        const store = tx.objectStore('snapshots');
+        let result;
+        try { result = work(store); } catch (e) { reject(e); return; }
+        tx.oncomplete = () => resolve(result && 'result' in result ? result.result : undefined);
+        tx.onerror = () => reject(tx.error || new Error('IndexedDB error'));
+        tx.onabort = () => reject(tx.error || new Error('IndexedDB aborted'));
+      }));
+    }
+
+    function readFallbackSnaps() {
+      try { const a = JSON.parse(localStorage.getItem(SNAP_FALLBACK_KEY) || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; }
+    }
+
+    // All snapshots, newest first
+    async function snapAll() {
       try {
-        const raw = localStorage.getItem(STORAGE_KEY);
-        if (raw) {
-          return migrateWalletSchema(JSON.parse(raw));
-        }
-        // Fallback recovery from auto-backup snapshots if main state was cleared
-        const autoRaw = localStorage.getItem(AUTOBACKUP_KEY);
-        if (autoRaw) {
-          const snaps = JSON.parse(autoRaw);
-          if (Array.isArray(snaps) && snaps.length > 0 && snaps[0].state) {
-            return migrateWalletSchema(snaps[0].state);
-          }
-        }
+        const list = await idbRun('readonly', store => store.getAll());
+        return (list || []).filter(s => s && s.state).sort((a, b) => (b.ts || 0) - (a.ts || 0));
       } catch (e) {
-        console.warn('Error loading saved state, restoring seed data:', e);
+        return readFallbackSnaps().sort((a, b) => (b.ts || 0) - (a.ts || 0));
       }
+    }
+
+    async function snapSave(snap) {
+      try {
+        await idbRun('readwrite', store => store.put(snap));
+      } catch (e) {
+        // No IndexedDB: keep a few small ones in localStorage, never at the cost of the live data
+        try {
+          const keep = [snap, ...readFallbackSnaps()].slice(0, 2);
+          localStorage.setItem(SNAP_FALLBACK_KEY, JSON.stringify(keep));
+        } catch (e2) { console.warn('Backup could not be stored:', e2); return false; }
+      }
+      return true;
+    }
+
+    async function snapRemove(ids) {
+      if (!ids.length) return;
+      try { await idbRun('readwrite', store => { ids.forEach(id => store.delete(id)); }); } catch (e) { /* fallback list is tiny */ }
+    }
+
+    async function pruneSnaps() {
+      const all = await snapAll();
+      const seen = {};
+      const drop = [];
+      for (const s of all) {
+        const kind = SNAP_LIMITS[s.kind] ? s.kind : 'legacy';
+        seen[kind] = (seen[kind] || 0) + 1;
+        if (seen[kind] > SNAP_LIMITS[kind]) drop.push(s.id);
+      }
+      await snapRemove(drop);
+    }
+
+    // kind: 'daily' | 'safety' | 'manual'. The copy of the data is made right now, before anything else changes.
+    function takeSnapshot(kind, reason = '') {
+      if (storageBlocked || !meaningfulState(appState)) return Promise.resolve(false); // an empty app must never push real backups out
+      const now = new Date();
+      let netTotal = 0;
+      try { netTotal = computeLiveBalances().totalLiquidity; } catch (e) { /* not essential */ }
+      const snap = {
+        id: generateId(),
+        ts: now.getTime(),
+        timestamp: `${getLocalTodayStr()} ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`,
+        kind, reason,
+        txCount: appState.transactions.length,
+        netTotal,
+        state: JSON.parse(JSON.stringify(appState))
+      };
+      return snapSave(snap).then(async ok => {
+        if (ok) { await pruneSnaps(); updateLastBackupLabel(snap.timestamp); }
+        return ok;
+      }).catch(e => { console.warn('Backup skipped:', e); return false; });
+    }
+
+    function updateLastBackupLabel(text) {
+      const el = document.getElementById('autobackup-last-time');
+      if (el && text) el.textContent = text;
+    }
+
+    // One automatic backup per day, taken the first time the app is opened that day
+    function maybeDailySnapshot() {
+      let last = '';
+      try { last = localStorage.getItem(SNAP_DAY_KEY) || ''; } catch (e) { /* ignore */ }
+      const today = getLocalTodayStr();
+      if (last === today || storageBlocked || !meaningfulState(appState)) return Promise.resolve(false);
+      try { localStorage.setItem(SNAP_DAY_KEY, today); } catch (e) { /* ignore */ }
+      return takeSnapshot('daily', 'first open of the day');
+    }
+
+    // Older versions kept their snapshots in localStorage, where they used up the room for your real data
+    async function migrateLegacySnapshots() {
+      let raw = null;
+      try { raw = localStorage.getItem(LEGACY_SNAP_KEY); } catch (e) { return; }
+      if (!raw) return;
+      try {
+        const list = JSON.parse(raw);
+        if (Array.isArray(list)) {
+          const base = Date.now() - list.length * 1000;
+          for (let i = list.length - 1; i >= 0; i--) {
+            const s = list[i];
+            if (!s || !s.state) continue;
+            const parsed = Date.parse(String(s.timestamp || '').replace(' ', 'T'));
+            const ok = await snapSave({ id: s.id || generateId(), ts: isNaN(parsed) ? base + (list.length - i) : parsed, timestamp: s.timestamp || '', kind: 'legacy', reason: 'from an older version', txCount: s.txCount || 0, netTotal: s.netTotal || 0, state: s.state });
+            if (!ok) return; // keep the old copy until every one is safely moved
+          }
+          await pruneSnaps();
+        }
+        localStorage.removeItem(LEGACY_SNAP_KEY);
+      } catch (e) {
+        console.warn('Older backups left as they are:', e);
+      }
+    }
+
+    // ---- loading and saving the live data ----
+    function keepUnreadableCopy(raw) {
+      try { if (!localStorage.getItem(UNREADABLE_KEY)) localStorage.setItem(UNREADABLE_KEY, raw); } catch (e) { /* no room: the original stays where it is */ }
+    }
+
+    function loadState() {
+      let raw = null;
+      try { raw = localStorage.getItem(STORAGE_KEY); } catch (e) { console.error('Storage is not readable:', e); }
+      if (raw) {
+        try {
+          return migrateWalletSchema(JSON.parse(raw));
+        } catch (e) {
+          // Do NOT fall back to an empty app and save over it: keep the data exactly as it is and ask what to do.
+          console.error('Saved data could not be read:', e);
+          keepUnreadableCopy(raw);
+          storageBlocked = true;
+          unreadableRaw = raw;
+          return createInitialSeedData();
+        }
+      }
+      // Nothing saved yet (first run, or the browser cleared it): start from the starter setup.
+      // If automatic backups exist, the recovery question below offers to restore one.
       const seed = createInitialSeedData();
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(seed));
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(seed)); } catch (e) { console.warn('Starter data not saved:', e); }
       return seed;
     }
 
+    function showSaveWarning(message) {
+      const el = document.getElementById('save-warning');
+      if (!el) return;
+      document.getElementById('save-warning-text').textContent = message;
+      el.classList.remove('hidden');
+    }
+
+    function clearSaveWarning() {
+      const el = document.getElementById('save-warning');
+      if (el && !el.classList.contains('hidden')) el.classList.add('hidden');
+    }
+
     function saveState() {
+      if (storageBlocked) return; // the saved data could not be read: never save (or sync) over it
       markSyncDirty();
+      const json = JSON.stringify(appState);
       try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
-        recordAutoBackupSnapshot();
+        localStorage.setItem(STORAGE_KEY, json);
+        clearSaveWarning();
+        return;
       } catch (e) {
         console.error('Failed to save state:', e);
       }
+      // Free the room that old copies use, then try once more
+      try {
+        localStorage.removeItem(LEGACY_SNAP_KEY);
+        localStorage.removeItem(SNAP_FALLBACK_KEY);
+        localStorage.removeItem(UNREADABLE_KEY);
+        localStorage.setItem(STORAGE_KEY, json);
+        clearSaveWarning();
+        return;
+      } catch (e2) { /* still no room */ }
+      showSaveWarning('Your latest changes could NOT be saved on this device: its storage is full. Download a backup now.');
     }
 
-    function recordAutoBackupSnapshot() {
+    function exportUnreadableData() {
+      const data = unreadableRaw || (() => { try { return localStorage.getItem(UNREADABLE_KEY) || ''; } catch (e) { return ''; } })();
+      if (!data) { showToast('There is no unreadable data to download.', 'warning'); return; }
+      downloadFileBlob(data, `takatrack-bd-unreadable-data-${getLocalTodayStr()}.txt`, 'text/plain');
+    }
+
+    // ---- restoring ----
+    async function restoreSnapshotById(id) {
+      const snap = (await snapAll()).find(s => s.id === id);
+      if (!snap) { showToast('That backup is no longer available.', 'error'); return; }
+      let restored;
+      try { restored = migrateWalletSchema(JSON.parse(JSON.stringify(snap.state))); } catch (e) { showToast('That backup could not be read.', 'error'); return; }
+      await takeSnapshot('safety', 'before restoring a backup'); // the data being replaced stays recoverable
+      const wasBlocked = storageBlocked;
+      storageBlocked = false;
+      appState = restored;
+      saveState();
+      if (wasBlocked) { try { localStorage.removeItem(UNREADABLE_KEY); } catch (e) { /* ignore */ } unreadableRaw = ''; }
+      refreshWalletSelects(true);
+      renderAll();
+      closeModal('modal-recovery');
+      closeModal('modal-backup');
+      showToast(`Restored the backup from ${snap.timestamp} (${snap.txCount} entries).`, 'success');
+    }
+
+    function confirmRestoreSnapshot(id, label) {
+      if (!confirm(`Replace the data on this device with the backup from ${label}?\n\nYour current data is kept as a safety backup first.`)) return;
+      restoreSnapshotById(id);
+    }
+
+    async function renderAutoBackupSnapshots() {
+      const container = document.getElementById('autobackup-snapshots-list');
+      if (!container) return;
+      const snaps = await snapAll();
+      if (!snaps.length) {
+        container.innerHTML = `<div class="text-[11px] text-slate-400">No backups yet. One is made automatically each day.</div>`;
+        return;
+      }
+      updateLastBackupLabel(snaps[0].timestamp);
+      container.innerHTML = snaps.map(snap => `
+        <div class="flex items-center justify-between gap-2 bg-white px-2.5 py-1.5 rounded-lg border border-slate-200 text-[11px]">
+          <div class="min-w-0">
+            <div><span class="font-bold text-slate-800">${esc(snap.timestamp)}</span> <span class="text-slate-500">${esc(SNAP_KIND_LABEL[snap.kind] || SNAP_KIND_LABEL.legacy)}</span></div>
+            <div class="text-slate-500 truncate">${snap.txCount} entries • Net ${formatBDT(snap.netTotal)}${snap.reason ? ` • ${esc(snap.reason)}` : ''}</div>
+          </div>
+          <button type="button" onclick="confirmRestoreSnapshot('${esc(snap.id)}', '${esc(snap.timestamp)}')" class="px-2 py-0.5 rounded bg-slate-100 hover:bg-emerald-100 text-emerald-800 font-semibold cursor-pointer shrink-0">Restore</button>
+        </div>`).join('');
+    }
+
+    async function createManualSnapshot() {
+      const ok = await takeSnapshot('manual', 'made by hand');
+      renderAutoBackupSnapshots();
+      showToast(ok ? 'Backup saved on this device.' : 'Nothing to back up yet.', ok ? 'success' : 'warning');
+    }
+
+    // ---- the recovery question (unreadable data, or an empty app that has backups) ----
+    async function showRecoveryDialog(reason) {
+      const snaps = (await snapAll()).filter(s => meaningfulState(s.state)).slice(0, 5);
+      const unreadable = reason === 'unreadable';
+      document.getElementById('recovery-title').textContent = unreadable ? 'Your saved data could not be read' : 'No saved data found on this device';
+      document.getElementById('recovery-text').textContent = unreadable
+        ? 'Nothing was changed or erased. Your original data is still on this device. Choose how to continue:'
+        : 'This looks like a fresh start, but automatic backups exist on this device. Restore one?';
+      document.getElementById('recovery-list').innerHTML = snaps.length
+        ? snaps.map(s => `
+          <div class="flex items-center justify-between gap-2 bg-slate-50 px-3 py-2 rounded-xl border border-slate-200 text-xs">
+            <div class="min-w-0"><div class="font-bold text-slate-800">${esc(s.timestamp)} <span class="font-medium text-slate-500">${esc(SNAP_KIND_LABEL[s.kind] || SNAP_KIND_LABEL.legacy)}</span></div>
+              <div class="text-slate-500">${s.txCount} entries • Net ${formatBDT(s.netTotal)}</div></div>
+            <button type="button" onclick="restoreSnapshotById('${esc(s.id)}')" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold cursor-pointer shrink-0">Restore</button>
+          </div>`).join('')
+        : `<div class="text-xs text-slate-500 bg-slate-50 border border-slate-200 rounded-xl px-3 py-3">No automatic backups were found on this device.</div>`;
+      document.getElementById('recovery-download').classList.toggle('hidden', !unreadable);
+      document.getElementById('recovery-fresh-label').textContent = unreadable ? 'Start fresh (keeps the unreadable copy aside)' : 'Start fresh';
+      openModal('modal-recovery');
+    }
+
+    function startFreshFromRecovery() {
+      if (storageBlocked && !confirm('Start with an empty app? Your unreadable data stays on this device, but this app will not show it.')) return;
+      const wasBlocked = storageBlocked;
+      storageBlocked = false;
+      appState = createInitialSeedData();
+      syncCustomWallets([]);
+      saveState();
+      refreshWalletSelects(true);
+      renderAll();
+      closeModal('modal-recovery');
+      if (wasBlocked) showToast('Started fresh. The unreadable data was kept aside.', 'warning');
+    }
+
+    async function runStartupHousekeeping() {
       try {
-        const raw = localStorage.getItem(AUTOBACKUP_KEY);
-        const snapshots = raw ? JSON.parse(raw) : [];
-        const { totalLiquidity } = computeLiveBalances();
-        const nowStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-        const todayStr = getLocalTodayStr();
-
-        snapshots.unshift({
-          id: generateId(),
-          timestamp: `${todayStr} ${nowStr}`,
-          txCount: appState.transactions.length,
-          netTotal: totalLiquidity,
-          state: JSON.parse(JSON.stringify(appState))
-        });
-
-        localStorage.setItem(AUTOBACKUP_KEY, JSON.stringify(snapshots.slice(0, MAX_AUTO_SNAPSHOTS)));
-        const lastTimeEl = document.getElementById('autobackup-last-time');
-        if (lastTimeEl) lastTimeEl.textContent = nowStr;
+        await migrateLegacySnapshots();
+        if (storageBlocked) { await showRecoveryDialog('unreadable'); return; }
+        if (!meaningfulState(appState)) {
+          const snaps = (await snapAll()).filter(s => meaningfulState(s.state));
+          if (snaps.length) await showRecoveryDialog('empty');
+          return;
+        }
+        await maybeDailySnapshot();
       } catch (e) {
-        console.warn('Auto-backup snapshot skipped:', e);
+        console.warn('Start-up backup check failed:', e);
+        if (storageBlocked) openModal('modal-recovery');
       }
     }
+
+
 
     function showToast(message, variant = 'success', action = null) {
       const container = document.getElementById('toast-container');
@@ -1925,12 +2214,12 @@
             type="button"
             onclick="openReconcileModal()"
             class="text-left p-4 rounded-2xl bg-slate-50/80 hover:bg-white border ${w.accentBorder} transition shadow-2xs flex items-center justify-between gap-3 cursor-pointer"
-            title="Click to reconcile ${w.name}"
+            title="Click to reconcile ${esc(w.name)}"
           >
             <div class="flex items-center gap-3 min-w-0">
               ${walletIcon(w)}
               <div class="min-w-0">
-                <div class="text-sm font-bold text-slate-900 truncate">${w.name}</div>
+                <div class="text-sm font-bold text-slate-900 truncate">${esc(w.name)}</div>
                 <div class="text-[11px] font-medium text-slate-500">${w.typeLabel} • Tap to sync</div>
               </div>
             </div>
@@ -2190,7 +2479,7 @@
 
 
     function executeTransfer() {
-      let base = parseFloat(document.getElementById('tr-amount').value);
+      let base = round2(parseFloat(document.getElementById('tr-amount').value));
       if (isNaN(base) || base === 0) {
         showToast('Please enter a valid transfer amount.', 'error');
         return;
@@ -2302,7 +2591,7 @@
       }
 
       const category = document.getElementById('entry-category').value.trim();
-      let amount = parseFloat(document.getElementById('entry-amount').value);
+      let amount = round2(parseFloat(document.getElementById('entry-amount').value));
       const note = (document.getElementById('entry-note')?.value || '').trim();
       const settled = document.getElementById('entry-settled')?.checked !== false;
       // Unsettled entries have no wallet; it is chosen when they are settled
@@ -2513,7 +2802,7 @@
             <div class="min-w-0 flex-1">
               <div class="text-xs font-bold text-slate-800 truncate">${esc(tpl.category)}</div>
               <select onchange="updateTemplateField('${tpl.id}', 'wallet', this.value)" class="mt-0.5 text-[11px] text-slate-500 bg-transparent focus:outline-none">
-                ${WALLETS.map(w => `<option value="${w.id}" ${tpl.wallet === w.id ? 'selected' : ''}>${w.short}</option>`).join('')}
+                ${WALLETS.map(w => `<option value="${esc(w.id)}" ${tpl.wallet === w.id ? 'selected' : ''}>${esc(w.short)}</option>`).join('')}
               </select>
             </div>
             <div class="flex items-center gap-1.5 shrink-0">
@@ -2644,9 +2933,6 @@
       onJournalDatePicked(ds);
     }
 
-    document.addEventListener('keydown', e => {
-      if (e.key === 'Escape' && !document.getElementById('modal-journal-calendar')?.classList.contains('hidden')) closeJournalCalendar();
-    });
 
     function isValidDateStr(s) {
       if (!/^\d{4}-\d{2}-\d{2}$/.test(s || '')) return false;
@@ -2938,6 +3224,10 @@
           .map(c => `<option value="${esc(c)}"></option>`).join('');
         document.getElementById('edit-settled').checked = tx.status !== 'planned';
         setEditType(isIncomeTx(tx) ? 'income' : 'expense');
+        if (tx.isTransferFee) {
+          hint.textContent = 'This charge belongs to a transfer. If you change it here, it stops following that transfer\'s amount.';
+          hint.classList.remove('hidden');
+        }
       }
       updateEditDateText();
       openModal('modal-edit-entry');
@@ -2984,7 +3274,7 @@
     // Saves both sides of a linked transfer together. Returns false (after a message) when something is wrong.
     function saveTransferEdit(tx, date, note) {
       const g = getTransferGroup(tx);
-      let amount = parseFloat(document.getElementById('edit-tr-amount').value);
+      let amount = round2(parseFloat(document.getElementById('edit-tr-amount').value));
       if (isNaN(amount) || amount === 0) { showToast('Please enter a valid transfer amount.', 'error'); return false; }
 
       if (g.out && g.inn) {
@@ -3020,7 +3310,7 @@
         message = result === 'both' ? 'Transfer updated (both sides)' : 'Transfer entry updated';
       } else {
         const category = document.getElementById('edit-category').value.trim();
-        let amount = parseFloat(document.getElementById('edit-amount').value);
+        let amount = round2(parseFloat(document.getElementById('edit-amount').value));
         let type = document.getElementById('edit-type').value;
         if (!category || isNaN(amount) || amount === 0) {
           showToast('Please enter a valid category and amount.', 'error');
@@ -3371,7 +3661,7 @@
         }
       } else {
         for (const t of appState.transactions) {
-          if (isTransferTx(t)) continue;
+          if (isTransferTx(t) || t.isTransferFee) continue; // a transfer's charge is changed with its transfer
           if ((isIncomeTx(t) ? 'income' : 'expense') !== type) continue;
           if (t.date < from || t.date > to) continue;
           const isPlanned = t.status === 'planned';
@@ -3409,7 +3699,7 @@
       const out = { cat: '', amount: null, status: 'keep', wallet: '', from: '', to: '', error: '' };
       const rawAmt = mjVal('mj-e-amount').trim();
       if (rawAmt !== '') {
-        const a = parseFloat(rawAmt);
+        const a = round2(parseFloat(rawAmt));
         if (isNaN(a) || a <= 0) out.error = 'The new amount must be more than zero.';
         else out.amount = a;
       }
@@ -3568,7 +3858,7 @@
       if (c.error) { showToast(c.error, 'error'); return; }
       let type = mjType();
       const today = getLocalTodayStr();
-      let amount = parseFloat(mjVal('mj-amount'));
+      let amount = round2(parseFloat(mjVal('mj-amount')));
       if (isNaN(amount) || amount === 0) { showToast('Please enter a valid amount.', 'error'); return; }
       const note = mjVal('mj-note').trim();
       const created = [];
@@ -3661,6 +3951,7 @@
       const total = c.items.reduce((s, i) => s + (Number(i.rep.amount) || 0), 0);
       const label = mjPlural(c.items.length, isTr ? 'transfer' : 'entry', isTr ? 'transfers' : 'entries');
       if (!confirm(`Delete ${label} (${formatBDT(total)})?${isTr ? '\nBoth sides of each transfer and its charge are removed.' : ''}\nYou can undo this right after.`)) return;
+      takeSnapshot('safety', 'before a bulk delete');
       const allTxs = c.items.flatMap(i => i.txs);
       const snaps = mjSnapshot(allTxs);
       const ids = new Set(allTxs.map(t => t.id));
@@ -3689,6 +3980,7 @@
       const label = mjPlural(c.items.length, isTr ? 'transfer' : 'entry', isTr ? 'transfers' : 'entries');
       if (!confirm(`Change ${label}?\n${mjChangeText(ch)}\nYou can undo this right after.`)) return;
 
+      takeSnapshot('safety', 'before a bulk edit');
       const allTxs = c.items.flatMap(i => i.txs);
       const snaps = mjSnapshot(allTxs);
       const beforeStr = new Map(allTxs.map(t => [t.id, JSON.stringify(t)]));
@@ -4390,6 +4682,10 @@
     }
 
     function renderReportCharts(m, month) {
+      if (typeof Chart === 'undefined') { // the chart library did not load (offline on a first visit)
+        document.getElementById('rep-legend').innerHTML = '<div class="text-center text-xs text-slate-500 py-3">Charts could not load. Connect once and reopen the report.</div>';
+        return;
+      }
       const src = REPORT_SOURCE_LABEL[reportSource];
       const groupName = { category: 'Category', wallet: 'Wallet', both: 'Category · Wallet' }[reportGroup];
       document.getElementById('rep-trend-title').textContent = `Daily Income vs. Expense • ${src}`;
@@ -4523,8 +4819,60 @@
     // =========================================================================
     // MODALS: RECONCILE, TRANSFER, TEMPLATE EDITOR, BUDGET EDITOR, BACKUP
     // =========================================================================
+    // Modals take part in the browser history, so the phone's Back button (or swipe) closes a pop-up
+    // instead of leaving the app. Esc closes the top one too.
+    const modalStack = [];
+    let ignorePops = 0;
+    const UNDISMISSABLE_MODALS = new Set(['modal-recovery']);
+
     function openModal(id) {
-      document.getElementById(id).classList.remove('hidden');
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.classList.remove('hidden');
+      labelOrphanFields(el);
+      if (!modalStack.includes(id)) {
+        modalStack.push(id);
+        try { history.pushState({ ttModal: id }, ''); } catch (e) { /* history not available */ }
+      }
+    }
+
+
+    window.addEventListener('popstate', () => {
+      if (ignorePops > 0) { ignorePops--; return; }
+      const id = modalStack[modalStack.length - 1];
+      if (!id) return;
+      if (UNDISMISSABLE_MODALS.has(id)) { try { history.pushState({ ttModal: id }, ''); } catch (e) { /* ignore */ } return; }
+      modalStack.pop();
+      const el = document.getElementById(id);
+      if (el) el.classList.add('hidden');
+    });
+
+    document.addEventListener('keydown', e => {
+      if (e.key !== 'Escape' || !modalStack.length) return;
+      const id = modalStack[modalStack.length - 1];
+      if (!UNDISMISSABLE_MODALS.has(id)) closeModal(id);
+    });
+
+    // Give every form field a name that screen readers can announce
+    function labelOrphanFields(root) {
+      (root || document).querySelectorAll('input, select, textarea').forEach(el => {
+        if (el.type === 'hidden' || el.getAttribute('aria-label') || el.getAttribute('aria-labelledby')) return;
+        if (el.id && document.querySelector(`label[for="${el.id}"]`)) return;
+        if (el.closest('label') && el.closest('label').textContent.trim()) return;
+        let name = '';
+        const wrap = el.parentElement;
+        const lab = wrap ? wrap.querySelector('label') : null;
+        if (lab && lab.textContent.trim()) name = lab.textContent.trim();
+        if (!name) name = el.getAttribute('placeholder') || el.getAttribute('title') || '';
+        if (name) el.setAttribute('aria-label', name.replace(/\s+/g, ' ').slice(0, 80));
+      });
+    }
+
+    function markDialogs() {
+      document.querySelectorAll('[id^="modal-"]').forEach(el => { el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); });
+      document.querySelectorAll('button').forEach(b => {
+        if (!b.getAttribute('aria-label') && !b.getAttribute('title') && b.textContent.trim() === '✕') b.setAttribute('aria-label', 'Close');
+      });
     }
     function closeModal(id) {
       document.getElementById(id).classList.add('hidden');
@@ -4600,7 +4948,7 @@
           <input type="text" value="${esc(tpl.category)}" onchange="draftTemplates[${idx}].category = this.value" placeholder="Category" class="col-span-4 px-2 py-1.5 rounded-lg border border-slate-300 text-xs font-medium bg-white" />
           <input type="number" step="any" value="${tpl.amount}" onchange="draftTemplates[${idx}].amount = parseFloat(this.value) || 0" class="col-span-2 px-2 py-1.5 rounded-lg border border-slate-300 text-xs font-bold text-right bg-white" />
           <select onchange="draftTemplates[${idx}].wallet = this.value" class="col-span-2 px-1.5 py-1.5 rounded-lg border border-slate-300 text-[11px] bg-white">
-            ${WALLETS.map(w => `<option value="${w.id}" ${tpl.wallet === w.id ? 'selected' : ''}>${w.short}</option>`).join('')}
+            ${WALLETS.map(w => `<option value="${esc(w.id)}" ${tpl.wallet === w.id ? 'selected' : ''}>${esc(w.short)}</option>`).join('')}
           </select>
           <button type="button" onclick="draftTemplates.splice(${idx}, 1); renderTemplateEditorRows();" class="col-span-1 text-rose-600 font-bold text-xs cursor-pointer">✕</button>
         </div>
@@ -4770,44 +5118,8 @@
       openModal('modal-backup');
     }
 
-    function renderAutoBackupSnapshots() {
-      const container = document.getElementById('autobackup-snapshots-list');
-      if (!container) return;
-      const raw = localStorage.getItem(AUTOBACKUP_KEY);
-      const snapshots = raw ? JSON.parse(raw) : [];
-      if (!snapshots.length) {
-        container.innerHTML = `<div class="text-[11px] text-slate-400">No snapshots yet.</div>`;
-        return;
-      }
-      container.innerHTML = snapshots.map((snap, idx) => `
-        <div class="flex items-center justify-between bg-white px-2.5 py-1.5 rounded-lg border border-slate-200 text-[11px]">
-          <div>
-            <span class="font-bold text-slate-800">${snap.timestamp}</span>
-            <span class="text-slate-500 ml-1.5">(${snap.txCount} entries • Net ${formatBDT(snap.netTotal)})</span>
-          </div>
-          <button type="button" onclick="restoreAutoBackupSnapshot(${idx})" class="px-2 py-0.5 rounded bg-slate-100 hover:bg-emerald-100 text-emerald-800 font-semibold cursor-pointer">
-            Restore
-          </button>
-        </div>
-      `).join('');
-    }
 
-    function createManualSnapshot() {
-      recordAutoBackupSnapshot();
-      renderAutoBackupSnapshots();
-      showToast('Created manual LocalStorage checkpoint!');
-    }
 
-    function restoreAutoBackupSnapshot(idx) {
-      const raw = localStorage.getItem(AUTOBACKUP_KEY);
-      const snapshots = raw ? JSON.parse(raw) : [];
-      if (!snapshots[idx] || !snapshots[idx].state) return;
-      appState = migrateWalletSchema(snapshots[idx].state);
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
-      closeModal('modal-backup');
-      renderAll();
-      showToast(`Restored snapshot from ${snapshots[idx].timestamp}!`);
-    }
 
     function downloadFileBlob(content, filename, mimeType) {
       const blob = new Blob([content], { type: mimeType });
@@ -4821,6 +5133,12 @@
       setTimeout(() => URL.revokeObjectURL(url), 2000);
     }
 
+    // A cell that starts with = + - @ would be run as a formula by Excel. A leading ' keeps it plain text.
+    function csvSafe(value) {
+      const s = String(value ?? '');
+      return /^[=+\-@\t\r]/.test(s) ? `'${s}` : s;
+    }
+
     function exportTransactionsCSV() {
       const headers = ['Date', 'Type', 'Category', 'Signed_BDT', 'Wallet', 'Status', 'Note'];
       const rows = appState.transactions.map(tx => {
@@ -4830,11 +5148,11 @@
         return [
           tx.date,
           tx.type,
-          `"${String(tx.category || '').replace(/"/g, '""')}"`,
+          `"${csvSafe(tx.category).replace(/"/g, '""')}"`,
           signed,
-          `"${wObj ? wObj.name : tx.wallet}"`,
+          `"${csvSafe(wObj ? wObj.name : tx.wallet).replace(/"/g, '""')}"`,
           tx.status,
-          `"${String(tx.note || '').replace(/"/g, '""')}"`
+          `"${csvSafe(tx.note).replace(/"/g, '""')}"`
         ].join(',');
       });
       const csv = '\uFEFF' + [headers.join(','), ...rows].join('\n');
@@ -4854,9 +5172,9 @@
           return [
             tx.date,
             tx.type,
-            `"${String(tx.category || '').replace(/"/g, '""')}"`,
+            `"${csvSafe(tx.category).replace(/"/g, '""')}"`,
             signed,
-            `"${wObj ? wObj.name : tx.wallet}"`,
+            `"${csvSafe(wObj ? wObj.name : tx.wallet).replace(/"/g, '""')}"`,
             tx.status
           ].join(',');
         });
@@ -5048,7 +5366,7 @@
       const cloud = r.data.data;
       if (!cloud || !Array.isArray(cloud.transactions) || typeof cloud.startingBalances !== 'object') return { invalid: true };
       if (confirmFirst && !confirm(`Replace this device's data with the cloud copy saved ${formatSyncTime(r.data.updatedAt)} (${cloud.transactions.length} entries)?\n\nYour current data is kept first as a restore point in the auto-backup list.`)) return { declined: true };
-      recordAutoBackupSnapshot();
+      takeSnapshot('safety', 'before loading the cloud copy');
       syncSuppress++;
       try {
         appState = migrateWalletSchema(cloud);
@@ -5069,6 +5387,7 @@
 
     // ---- buttons ----
     async function pushToCloud(force = false) {
+      if (storageBlocked) return;
       if (syncBusy) return;
       const secret = currentSyncSecret();
       if (!secret) { showToast('Enter your sync passphrase first.', 'error'); document.getElementById('sync-pass')?.focus(); return; }
@@ -5092,6 +5411,7 @@
     }
 
     async function pullFromCloud() {
+      if (storageBlocked) return;
       if (syncBusy) return;
       const secret = currentSyncSecret();
       if (!secret) { showToast('Enter your sync passphrase first.', 'error'); document.getElementById('sync-pass')?.focus(); return; }
@@ -5117,6 +5437,7 @@
     //   newer version + no changes here -> load it silently
     //   newer version + changes here    -> ask (never overwrite quietly)
     async function autoSyncOnOpen({ manual = false, force = false } = {}) {
+      if (storageBlocked) return;
       if (syncBusy) return;
       if (!manual && !autoSyncEnabled()) return;
       const secret = manual ? currentSyncSecret() : getSavedSyncSecret();
@@ -5201,6 +5522,7 @@
     }
 
     async function autoPushNow() {
+      if (storageBlocked) return;
       autoPushTimer = null;
       const secret = getSavedSyncSecret();
       if (!autoSyncEnabled() || !secret || !isSyncDirty()) return;
@@ -5284,29 +5606,51 @@
     }
 
     function importDataJSON(e) {
-      const file = e.target.files?.[0];
+      const input = e.target;
+      const file = input.files?.[0];
       if (!file) return;
       const reader = new FileReader();
       reader.onload = (ev) => {
+        let incoming;
         try {
           const parsed = JSON.parse(ev.target.result);
-          if (!parsed || !parsed.startingBalances || !Array.isArray(parsed.transactions)) {
-            throw new Error('Invalid backup format');
-          }
-          appState = migrateWalletSchema(parsed);
-          saveState();
-          closeModal('modal-backup');
-          renderAll();
-          showToast('Restored backup from JSON file!');
+          if (!parsed || !parsed.startingBalances || !Array.isArray(parsed.transactions)) throw new Error('Invalid backup format');
+          incoming = migrateWalletSchema(parsed);
         } catch (err) {
           showToast('Invalid JSON backup file.', 'error');
+          input.value = '';
+          return;
         }
+        const msg = `Replace the data on this device with this backup file?\n\nFile: ${incoming.transactions.length} entries\nThis device now: ${appState.transactions.length} entries\n\nYour current data is kept as a safety backup first.`;
+        if (!confirm(msg)) { input.value = ''; return; }
+        takeSnapshot('safety', 'before restoring a backup file');
+        const before = appState;
+        const wasBlocked = storageBlocked;
+        storageBlocked = false;
+        appState = incoming;
+        saveState();
+        refreshWalletSelects(true);
+        closeModal('modal-backup');
+        renderAll();
+        input.value = '';
+        showToast('Restored backup from JSON file!', 'success', {
+          label: 'Undo',
+          fn: () => {
+            appState = before;
+            storageBlocked = wasBlocked;
+            saveState();
+            refreshWalletSelects(true);
+            renderAll();
+            showToast('Restore undone');
+          }
+        });
       };
       reader.readAsText(file);
     }
 
     function resetToSampleData() {
       if (!confirm('Reset everything to the starter setup? All current entries and balances will be erased.')) return;
+      takeSnapshot('safety', 'before resetting to the starter setup');
       appState = createInitialSeedData();
       syncCustomWallets([]);
       saveState();
@@ -5317,6 +5661,7 @@
 
     function clearAllDataToZero() {
       if (!confirm('Erase ALL balances, entries, rules and budgets? This cannot be undone (export a JSON backup first).')) return;
+      takeSnapshot('safety', 'before erasing everything');
       appState = {
         startingBalances: { abl: 0, scbl: 0, bkash: 0, nagad: 0, rocket: 0, cash: 0 },
         customWallets: [],
@@ -5410,9 +5755,13 @@
       updateSyncUi();
       armDailyFileBackup();
       initMultiJournal();
+      labelOrphanFields();
+      markDialogs();
+      runStartupHousekeeping();
       document.addEventListener('visibilitychange', () => {
         if (document.hidden) { flushAutoPush(); return; } // leaving the app: upload right away
         armDailyFileBackup();
+        maybeDailySnapshot();
         autoSyncOnOpen();
       });
 
