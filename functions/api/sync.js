@@ -35,6 +35,30 @@ async function sameSecret(given, expected) {
   return diff === 0;
 }
 
+// Too many wrong guesses from one address: stop answering for a while.
+// The count lives in Cloudflare's per-location cache, so it costs no KV writes. (A Cloudflare "rate limiting"
+// rule on /api/sync is the stronger option if you want one.)
+const FAIL_LIMIT = 8;        // wrong passphrases allowed ...
+const FAIL_WINDOW_S = 600;   // ... within this many seconds
+
+function failKey(request) {
+  const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
+  return new Request('https://rate-limit.invalid/sync-fail/' + encodeURIComponent(ip));
+}
+
+async function failCount(request) {
+  try {
+    const hit = await caches.default.match(failKey(request));
+    return hit ? (parseInt(await hit.text(), 10) || 0) : 0;
+  } catch (e) { return 0; } // no cache available: skip the limit rather than lock the owner out
+}
+
+async function noteFailure(request, count) {
+  try {
+    await caches.default.put(failKey(request), new Response(String(count + 1), { headers: { 'Cache-Control': 'max-age=' + FAIL_WINDOW_S } }));
+  } catch (e) { /* ignore */ }
+}
+
 export async function onRequest(context) {
   const { request, env } = context;
 
@@ -46,8 +70,14 @@ export async function onRequest(context) {
     }, 500);
   }
 
+  const fails = await failCount(request);
+  if (fails >= FAIL_LIMIT) {
+    return reply({ ok: false, error: 'too_many_attempts', message: 'Too many wrong passphrases. Try again in a few minutes.' }, 429, { 'Retry-After': String(FAIL_WINDOW_S) });
+  }
+
   const given = request.headers.get('X-Sync-Secret') || '';
   if (!given || !(await sameSecret(given, String(env.SYNC_SECRET)))) {
+    await noteFailure(request, fails);
     return reply({ ok: false, error: 'unauthorized', message: 'Wrong passphrase.' }, 401);
   }
 
