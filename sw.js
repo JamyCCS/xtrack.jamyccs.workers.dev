@@ -1,12 +1,13 @@
 // TakaTrack BD service worker: makes the app load offline.
 // Bump VERSION when you want every phone to drop its old cache.
-const VERSION = 'takatrack-v12';
+const VERSION = 'takatrack-v13';
 const CORE = ['./', './index.html', './manifest.webmanifest'];              // the app cannot start without these
 const EXTRAS = ['./icon-192.png', './icon-512.png', './chart.umd.js'];      // kept when present; a missing one never blocks the install
 const CDN = [
   'https://cdn.tailwindcss.com/3.4.17',
   'https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap'
 ];
+const PREFS_CACHE = 'takatrack-prefs'; // the app keeps the reminder wording here; it must survive version changes
 // On a weak connection, wait this long for the network before showing the saved copy instead.
 const NETWORK_TIMEOUT_MS = 2500;
 
@@ -28,7 +29,7 @@ self.addEventListener('install', event => {
 self.addEventListener('activate', event => {
   event.waitUntil((async () => {
     const keys = await caches.keys();
-    await Promise.all(keys.filter(k => k !== VERSION).map(k => caches.delete(k)));
+    await Promise.all(keys.filter(k => k !== VERSION && k !== PREFS_CACHE).map(k => caches.delete(k)));
     await self.clients.claim();
   })());
 });
@@ -73,4 +74,36 @@ self.addEventListener('fetch', event => {
       }))
     );
   }
+});
+
+// ---- Daily reminder (sent by your server as a push with no content; the words come from the phone) ----
+self.addEventListener('push', event => {
+  event.waitUntil((async () => {
+    let title = 'TakaTrack';
+    let body = "Time to log today's income and expenses.";
+    try {
+      const cache = await caches.open(PREFS_CACHE);
+      const hit = await cache.match('/__prefs.json');
+      if (hit) { const p = await hit.json(); if (p.title) title = p.title; if (p.body) body = p.body; }
+    } catch (e) { /* use the defaults */ }
+    await self.registration.showNotification(title, {
+      body, icon: './icon-192.png', badge: './icon-192.png', tag: 'daily-reminder', data: { url: './?quick=1' }
+    });
+  })());
+});
+
+// Tapping a notification opens the app (straight to Quick add for the reminder)
+self.addEventListener('notificationclick', event => {
+  event.notification.close();
+  const url = (event.notification.data && event.notification.data.url) || './';
+  event.waitUntil((async () => {
+    const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    for (const w of wins) {
+      if ('focus' in w) {
+        try { if ('navigate' in w) await w.navigate(url); } catch (e) { /* ignore */ }
+        return w.focus();
+      }
+    }
+    return self.clients.openWindow(url);
+  })());
 });

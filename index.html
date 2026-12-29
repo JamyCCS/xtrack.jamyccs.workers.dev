@@ -134,6 +134,13 @@
               <div class="text-[10px] font-normal text-slate-400">Download full journal spreadsheet</div>
             </div>
           </button>
+          <button onclick="closeHeaderGearMenu(); openNotifyModal();" class="w-full px-3.5 py-2.5 text-left text-xs font-semibold text-slate-200 hover:bg-slate-800 flex items-center gap-2.5 transition cursor-pointer">
+            <span class="text-base">🔔</span>
+            <div>
+              <div>Notifications</div>
+              <div class="text-[10px] font-normal text-slate-400">Daily reminder & budget alerts</div>
+            </div>
+          </button>
           <button onclick="closeHeaderGearMenu(); openBackupModal();" class="w-full px-3.5 py-2.5 text-left text-xs font-semibold text-slate-200 hover:bg-slate-800 flex items-center gap-2.5 transition cursor-pointer">
             <span class="text-base">🛡️</span>
             <div>
@@ -155,6 +162,9 @@
         </button>
         <button onclick="switchTab('scheduler')" id="tab-btn-scheduler" class="tab-btn px-3 py-2 rounded-lg text-xs sm:text-sm font-medium text-slate-600 hover:bg-slate-100 transition flex items-center gap-1.5 whitespace-nowrap cursor-pointer">
           <span data-icon="tab-scheduler" data-icon-size="w-4 h-4">🗓️</span> Multiple Journal
+        </button>
+        <button onclick="switchTab('wishlist')" id="tab-btn-wishlist" class="tab-btn px-3 py-2 rounded-lg text-xs sm:text-sm font-medium text-slate-600 hover:bg-slate-100 transition flex items-center gap-1.5 whitespace-nowrap cursor-pointer">
+          <span aria-hidden="true">🎁</span> Wishlist
         </button>
       </div>
       <div class="hidden lg:flex items-center gap-2 text-xs text-slate-500">
@@ -277,6 +287,23 @@
               <span id="autofill-status-badge" class="hidden text-[11px] font-semibold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
                 ✨ Autofilled from history
               </span>
+            </div>
+
+            <!-- Quick add: type or speak one sentence -->
+            <div id="qa-box" class="mb-3 rounded-xl border border-emerald-200 bg-emerald-50/50 p-2.5">
+              <div class="flex items-center justify-between gap-2 mb-1.5">
+                <label for="qa-input" class="text-[11px] font-bold text-emerald-900">⚡ Quick add: type or speak</label>
+                <div class="flex items-center gap-1" role="group" aria-label="Voice language">
+                  <button type="button" id="qa-lang-en" onclick="setQaLang('en')">EN</button>
+                  <button type="button" id="qa-lang-bn" onclick="setQaLang('bn')">বাং</button>
+                </div>
+              </div>
+              <div class="flex items-stretch gap-1.5">
+                <input type="text" id="qa-input" autocomplete="off" placeholder="lunch 150 bkash   •   আজ ভাত ১২০ টাকা" onkeydown="if (event.key === 'Enter') { event.preventDefault(); qaRead(); }" class="flex-1 min-w-0 px-3 py-2 rounded-xl border border-emerald-300 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+                <button type="button" id="qa-mic" onclick="qaToggleVoice()" aria-label="Speak" class="w-10 rounded-xl bg-white border border-emerald-300 hover:bg-emerald-50 text-base cursor-pointer">🎤</button>
+                <button type="button" onclick="qaRead()" class="px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer">Read</button>
+              </div>
+              <div id="qa-preview" class="hidden mt-2"></div>
             </div>
 
             <form id="entry-form" onsubmit="handleAddTransaction(event)" class="space-y-3">
@@ -454,14 +481,14 @@
               </div>
               <div class="flex flex-wrap items-center gap-2">
                 <input id="journal-search" type="search" oninput="renderJournal()" placeholder="Search all dates…" class="px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs bg-white w-36 sm:w-44" />
-                <select id="journal-type-filter" onchange="renderJournal()" class="px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs font-medium bg-white text-slate-700">
+                <select id="journal-type-filter" aria-label="Filter by type" onchange="renderJournal()" class="px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs font-medium bg-white text-slate-700">
                   <option value="all">All Types</option>
                   <option value="expense">Expenses</option>
                   <option value="income">Income</option>
                   <option value="transfer">Transfers</option>
                   <option value="unsettled">Unsettled only</option>
                 </select>
-                <select id="journal-wallet-filter" onchange="renderJournal()" class="px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs font-medium bg-white text-slate-700"><option value="all">All Wallets</option></select>
+                <select id="journal-wallet-filter" aria-label="Filter by wallet" onchange="renderJournal()" class="px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs font-medium bg-white text-slate-700"><option value="all">All Wallets</option></select>
               </div>
             </div>
 
@@ -567,14 +594,24 @@
                   <label class="block text-xs font-semibold text-slate-600 mb-1" for="mj-f-amount">Amount (optional)</label>
                   <input type="number" id="mj-f-amount" step="any" oninput="renderMjPreview()" placeholder="Any" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-bold tabular-nums focus:outline-none focus:ring-2 focus:ring-emerald-500" />
                 </div>
-                <div>
+                <div id="mj-f-wallet-wrap">
                   <label id="mj-f-wallet-label" class="block text-xs font-semibold text-slate-600 mb-1" for="mj-f-wallet">Wallet</label>
                   <select id="mj-f-wallet" onchange="renderMjPreview()" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-medium bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500"></select>
                 </div>
               </div>
+              <div id="mj-f-tr-wallets" class="hidden grid grid-cols-2 gap-3">
+                <div>
+                  <label class="block text-xs font-semibold text-slate-600 mb-1" for="mj-f-from">From wallet</label>
+                  <select id="mj-f-from" onchange="renderMjPreview()" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-medium bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500"></select>
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-slate-600 mb-1" for="mj-f-to">To wallet</label>
+                  <select id="mj-f-to" onchange="renderMjPreview()" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-medium bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500"></select>
+                </div>
+              </div>
             </div>
 
-            <!-- EDIT: what to change -->
+            \2
             <div id="mj-edit-fields" class="hidden space-y-3 bg-emerald-50/60 p-3 rounded-xl border border-emerald-200">
               <div class="text-[11px] font-bold text-emerald-800 uppercase tracking-wide">Change to <span class="font-medium normal-case text-emerald-700">(leave a box empty to keep it)</span></div>
               <div id="mj-e-cat-wrap">
@@ -607,6 +644,19 @@
                 <div>
                   <label class="block text-xs font-semibold text-slate-600 mb-1" for="mj-e-to">To wallet</label>
                   <select id="mj-e-to" onchange="renderMjPreview()" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-medium bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500"></select>
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-slate-600 mb-1" for="mj-e-charge-mode">Charge</label>
+                  <select id="mj-e-charge-mode" onchange="applyMjUi(); renderMjPreview()" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-medium bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                    <option value="keep">Keep as it is</option>
+                    <option value="tk">Set to ৳ amount</option>
+                    <option value="pct">Set to % of the amount</option>
+                    <option value="remove">Remove the charge</option>
+                  </select>
+                </div>
+                <div id="mj-e-charge-wrap" class="hidden">
+                  <label class="block text-xs font-semibold text-slate-600 mb-1" for="mj-e-charge">New charge</label>
+                  <input type="number" id="mj-e-charge" step="any" oninput="renderMjPreview()" placeholder="0" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-bold tabular-nums focus:outline-none focus:ring-2 focus:ring-emerald-500" />
                 </div>
               </div>
             </div>
@@ -746,6 +796,46 @@
       </div>
     </section>
 
+    <section id="view-wishlist" class="hidden space-y-5">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        <div class="lg:col-span-5 space-y-5">
+          <div class="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-xs">
+            <h2 class="font-bold text-slate-800 text-base mb-1">🎁 Wishlist</h2>
+            <p class="text-xs text-slate-500 mb-3">Things you want to buy, in priority order. Number 1 comes first.</p>
+            <form id="wish-form" onsubmit="addWishItem(event)" class="space-y-3" novalidate>
+              <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1" for="wish-name">What do you want?</label>
+                <input type="text" id="wish-name" maxlength="80" autocomplete="off" placeholder="e.g. Game controller, earbuds, mattress" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-medium bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+              </div>
+              <div class="grid grid-cols-2 gap-3">
+                <div>
+                  <label class="block text-xs font-semibold text-slate-600 mb-1" for="wish-price">Price (optional)</label>
+                  <input type="number" id="wish-price" step="any" placeholder="৳" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-medium bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-slate-600 mb-1" for="wish-note">Note (optional)</label>
+                  <input type="text" id="wish-note" maxlength="160" placeholder="model, shop..." class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-medium bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+                </div>
+              </div>
+              <label class="flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer"><input type="checkbox" id="wish-top" /> Make it the top priority</label>
+              <button type="submit" class="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-sm cursor-pointer">Add to wishlist</button>
+            </form>
+          </div>
+          <div id="wish-summary" class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs"></div>
+        </div>
+        <div class="lg:col-span-7 space-y-5">
+          <div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+            <div class="px-4 sm:px-5 py-3.5 border-b border-slate-100 bg-slate-50/70"><h3 class="font-bold text-slate-800 text-sm sm:text-base">Priority list</h3></div>
+            <div id="wish-list" class="divide-y divide-slate-100"></div>
+          </div>
+          <div id="wish-bought-card" class="hidden bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+            <button type="button" id="wish-bought-toggle" onclick="toggleWishBought()" class="w-full px-4 sm:px-5 py-3 text-left text-sm font-bold text-slate-700 hover:bg-slate-50 cursor-pointer"></button>
+            <div id="wish-bought" class="hidden divide-y divide-slate-100 border-t border-slate-100"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
     <!-- ===================================================================== -->
     <!-- TAB 4: MONTHLY REPORT, BUDGETING & ALLOWANCE COMPARISON               -->
     <!-- ===================================================================== -->
@@ -848,6 +938,21 @@
         <div class="h-64 w-full">
           <canvas id="categoryDailyChart"></canvas>
         </div>
+      </div>
+
+      <!-- AI analysis -->
+      <div class="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-xs">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 class="font-bold text-slate-800 text-sm sm:text-base">✨ AI analysis & advice</h3>
+            <p class="text-[11px] text-slate-500">Sends only this month's totals (no notes). Each run uses a little of your AI quota.</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <select id="advice-lang" onchange="setAdviceLang()" aria-label="Language" class="px-2 py-1.5 rounded-lg border border-slate-300 text-xs bg-white"><option value="en">English</option><option value="bn">বাংলা</option></select>
+            <button type="button" id="advice-btn" onclick="runAiAdvice()" class="px-3 py-1.5 rounded-xl bg-violet-600 hover:bg-violet-700 text-white text-xs font-bold cursor-pointer disabled:opacity-60">✨ Analyze</button>
+          </div>
+        </div>
+        <div id="advice-result" class="mt-3"></div>
       </div>
 
       <!-- Category Budget vs Actual & Projected Comparison Table -->
@@ -958,6 +1063,71 @@
     </div>
   </div>
 
+  <!-- Notifications -->
+  <div id="modal-notify" class="hidden fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full p-5 sm:p-6 shadow-2xl border border-slate-200 max-h-[92vh] overflow-y-auto">
+      <div class="flex items-center justify-between pb-3 border-b border-slate-100">
+        <h3 class="font-bold text-slate-900 text-base">🔔 Notifications</h3>
+        <button type="button" onclick="closeModal('modal-notify')" class="text-slate-400 hover:text-slate-700 text-lg font-bold cursor-pointer">✕</button>
+      </div>
+      <div class="mt-4 space-y-4">
+        <p id="notify-support" class="hidden text-xs bg-amber-50 border border-amber-200 text-amber-900 rounded-xl px-3 py-2"></p>
+        <div class="space-y-2.5">
+          <label class="flex items-center justify-between gap-3 cursor-pointer">
+            <div><div class="text-sm font-bold text-slate-800">Daily reminder</div><div class="text-[11px] text-slate-500">A notification to log your entries. Skipped on days you already logged something.</div></div>
+            <span class="relative inline-flex shrink-0">
+              <input type="checkbox" id="notify-reminders" onchange="setReminders(this.checked)" class="peer sr-only" />
+              <span class="w-11 h-6 rounded-full bg-slate-300 peer-checked:bg-emerald-500 transition"></span>
+              <span class="absolute left-0.5 top-0.5 w-5 h-5 rounded-full bg-white shadow transition peer-checked:translate-x-5"></span>
+            </span>
+          </label>
+          <div class="grid grid-cols-2 gap-3">
+            <div><label class="block text-xs font-semibold text-slate-600 mb-1" for="notify-time">Time</label><input type="time" id="notify-time" onchange="saveReminderPrefs()" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-medium bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500" /></div>
+            <div><label class="block text-xs font-semibold text-slate-600 mb-1" for="notify-lang">Language</label>
+              <select id="notify-lang" onchange="saveReminderPrefs()" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-medium bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500"><option value="en">English</option><option value="bn">বাংলা</option></select></div>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <button type="button" onclick="sendTestReminder()" class="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-semibold text-slate-800 cursor-pointer">Send a test reminder</button>
+          </div>
+          <p id="notify-status" class="text-[11px] text-slate-500"></p>
+        </div>
+        <div class="space-y-2.5 pt-3 border-t border-slate-100">
+          <label class="flex items-center justify-between gap-3 cursor-pointer">
+            <div><div class="text-sm font-bold text-slate-800">Budget alerts</div><div class="text-[11px] text-slate-500">A warning when a budget, or your whole monthly allowance, goes over. Counts paid and still-to-pay spending.</div></div>
+            <span class="relative inline-flex shrink-0">
+              <input type="checkbox" id="notify-budget" onchange="setBudgetAlerts(this.checked)" class="peer sr-only" />
+              <span class="w-11 h-6 rounded-full bg-slate-300 peer-checked:bg-emerald-500 transition"></span>
+              <span class="absolute left-0.5 top-0.5 w-5 h-5 rounded-full bg-white shadow transition peer-checked:translate-x-5"></span>
+            </span>
+          </label>
+          <button type="button" onclick="sendTestBudgetAlert()" class="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-semibold text-slate-800 cursor-pointer">Show a test alert</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Wishlist: edit one item -->
+  <div id="modal-wish-edit" class="hidden fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-sm w-full p-5 shadow-2xl border border-slate-200">
+      <div class="flex items-center justify-between pb-3 border-b border-slate-100">
+        <h3 class="font-bold text-slate-900 text-base">Edit wishlist item</h3>
+        <button type="button" onclick="closeModal('modal-wish-edit')" class="text-slate-400 hover:text-slate-700 text-lg font-bold cursor-pointer">✕</button>
+      </div>
+      <form onsubmit="saveWishEdit(event)" class="mt-4 space-y-3" novalidate>
+        <input type="hidden" id="wish-edit-id" />
+        <div><label class="block text-xs font-semibold text-slate-600 mb-1" for="wish-edit-name">Name</label><input type="text" id="wish-edit-name" maxlength="80" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-medium bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500" /></div>
+        <div class="grid grid-cols-2 gap-3">
+          <div><label class="block text-xs font-semibold text-slate-600 mb-1" for="wish-edit-price">Price (optional)</label><input type="number" id="wish-edit-price" step="any" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-medium bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500" /></div>
+          <div><label class="block text-xs font-semibold text-slate-600 mb-1" for="wish-edit-note">Note (optional)</label><input type="text" id="wish-edit-note" maxlength="160" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-medium bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500" /></div>
+        </div>
+        <div class="flex items-center justify-between gap-2 pt-1">
+          <button type="button" onclick="deleteWish(document.getElementById('wish-edit-id').value)" class="px-3 py-2 rounded-xl text-xs font-semibold text-rose-700 hover:bg-rose-50 cursor-pointer">Delete</button>
+          <button type="submit" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold cursor-pointer">Save</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <!-- Recovery: saved data unreadable, or an empty app with backups -->
   <div id="modal-recovery" class="hidden fixed inset-0 z-[70] bg-slate-950/70 flex items-center justify-center p-4">
     <div class="bg-white rounded-2xl w-full max-w-md p-5 shadow-2xl border border-slate-200 max-h-[92vh] overflow-y-auto">
@@ -1053,7 +1223,7 @@
           <label class="block text-xs font-semibold text-slate-600 mb-1">Date</label>
           <label class="relative block cursor-pointer">
             <span id="edit-date-text" class="block px-3 py-2 rounded-xl border border-slate-300 text-sm font-semibold text-slate-800 bg-white"></span>
-            <input type="date" id="edit-date" oninput="updateEditDateText()" class="absolute inset-0 w-full h-full opacity-0 cursor-pointer" />
+            <input type="date" id="edit-date" aria-label="Date" oninput="updateEditDateText()" class="absolute inset-0 w-full h-full opacity-0 cursor-pointer" />
           </label>
         </div>
 
@@ -1458,6 +1628,8 @@
       fill('mj-e-wallet', '<option value="">Keep current wallet</option>' + opts(WALLETS), '', ['']);
       fill('mj-e-from', '<option value="">Keep From wallet</option>' + opts(WALLETS), '', ['']);
       fill('mj-e-to', '<option value="">Keep To wallet</option>' + opts(WALLETS), '', ['']);
+      fill('mj-f-from', '<option value="any">Any wallet</option>' + opts(WALLETS), 'any', ['any']);
+      fill('mj-f-to', '<option value="any">Any wallet</option>' + opts(WALLETS), 'any', ['any']);
     }
 
     // ---- Wallets screen ----
@@ -1584,6 +1756,8 @@
         startingBalances: { abl: 0, scbl: 0, bkash: 0, nagad: 0, rocket: 0, cash: 0 },
         customWallets: [],
         feeMemory: { v: 2, transfer: {}, entry: {} },
+        wishlist: [],
+        categoryAliases: {},
         dailyTemplates: [
           { id: 'tpl_1', type: 'expense', category: 'Morning Commute / Rickshaw', amount: 60, wallet: 'cash' },
           { id: 'tpl_2', type: 'expense', category: 'Lunch & Snacks', amount: 150, wallet: 'cash' },
@@ -1751,6 +1925,8 @@
         categoryPresets: Object.fromEntries(Object.entries((state.categoryPresets && typeof state.categoryPresets === 'object') ? state.categoryPresets : seed.categoryPresets).map(([k, v]) => [k, { ...v, type: normalizeEntryType(v && v.type) }])),
         customWallets: (Array.isArray(state.customWallets) ? state.customWallets : []).map(normalizeCustomWallet),
         feeMemory: normalizeFeeMemory(state.feeMemory),
+        wishlist: normalizeWishlist(state.wishlist),
+        categoryAliases: normalizeAliases(state.categoryAliases),
         budgets: Array.isArray(state.budgets)
           ? state.budgets.map(normalizeBudget).filter(b => b.categories.length)
           : (state.categoryBudgets && typeof state.categoryBudgets === 'object')
@@ -2554,6 +2730,8 @@
       document.getElementById('tr-note').value = '';
       onTransferWalletsChange();
       showToast(`Transferred ${formatBDT(base)} to ${toW.short}${fee.tk > 0 ? ` (+ ${formatBDT(fee.tk)} charge)` : ''}!`);
+      checkBudgetSpill([activeJournalDate]);
+      reportActivity();
     }
 
     // The charge box on Add Entry: only for settled expenses paid from a non-cash wallet
@@ -2671,17 +2849,10 @@
       setEntryType(type);
       document.getElementById('autofill-status-badge').classList.add('hidden');
       hideCategoryPopout();
-      let addedMsg = `Added ${category} (${formatBDT(type === 'income' ? amount : -amount, true)})${settled ? '' : ' as unsettled'}${fee.tk > 0 ? ` + ${formatBDT(fee.tk)} charge` : ''}`;
-      let addedVariant = 'success';
-      if (settled && type === 'income' && /salary/i.test(category)) {
-        // after a salary entry: what is left once that month's expenses are taken off
-        const chk = getSavingsCheck(activeJournalDate.slice(0, 7));
-        if (chk) {
-          addedMsg = `Salary added. Savings check: ${formatBDT(chk.salary)} - ${formatBDT(chk.expenses)} expenses = ${formatBDT(chk.left)}. ${savingsCheckVerdict(chk)}`;
-          addedVariant = chk.ok ? 'success' : 'warning';
-        }
-      }
-      showToast(addedMsg, addedVariant);
+      const salary = salaryCheckToast(category, type, settled, activeJournalDate);
+      showToast(salary ? salary.message : `Added ${category} (${formatBDT(type === 'income' ? amount : -amount, true)})${settled ? '' : ' as unsettled'}${fee.tk > 0 ? ` + ${formatBDT(fee.tk)} charge` : ''}`, salary ? salary.variant : 'success');
+      checkBudgetSpill([activeJournalDate]);
+      reportActivity();
     }
 
     function handleCategoryTyping(query) {
@@ -2801,7 +2972,7 @@
           <div class="py-2.5 flex items-center justify-between gap-2">
             <div class="min-w-0 flex-1">
               <div class="text-xs font-bold text-slate-800 truncate">${esc(tpl.category)}</div>
-              <select onchange="updateTemplateField('${tpl.id}', 'wallet', this.value)" class="mt-0.5 text-[11px] text-slate-500 bg-transparent focus:outline-none">
+              <select aria-label="Wallet" onchange="updateTemplateField('${tpl.id}', 'wallet', this.value)" class="mt-0.5 text-[11px] text-slate-500 bg-transparent focus:outline-none">
                 ${WALLETS.map(w => `<option value="${esc(w.id)}" ${tpl.wallet === w.id ? 'selected' : ''}>${esc(w.short)}</option>`).join('')}
               </select>
             </div>
@@ -2811,7 +2982,7 @@
                 type="number"
                 step="any"
                 value="${tpl.amount}"
-                onchange="updateTemplateField('${tpl.id}', 'amount', parseFloat(this.value) || 0)"
+                aria-label="Amount" onchange="updateTemplateField('${tpl.id}', 'amount', parseFloat(this.value) || 0)"
                 class="w-16 px-2 py-1 rounded-lg border border-slate-200 text-xs font-extrabold tabular-nums text-right bg-slate-50"
               />
               <button onclick="logSingleRoutineItem('${tpl.id}')" class="px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-emerald-600 text-white text-[11px] font-semibold transition cursor-pointer">
@@ -3336,6 +3507,7 @@
       closeModal('modal-edit-entry');
       renderAll();
       showToast(message);
+      if (!isTransferTx(tx)) checkBudgetSpill([tx.date]);
     }
 
     function setEditType(type) {
@@ -3480,8 +3652,9 @@
       // Edit / Delete: transfers have no category or settled state
       hide('mj-status-wrap', isTr);
       hide('mj-f-cat-wrap', isTr);
-      const wl = mjEl('mj-f-wallet-label');
-      if (wl) wl.textContent = isTr ? 'Wallet (either side)' : 'Wallet';
+      hide('mj-f-wallet-wrap', isTr);
+      hide('mj-f-tr-wallets', isAdd || !isTr);
+      hide('mj-e-charge-wrap', !(isTr && ['tk', 'pct'].includes(mjVal('mj-e-charge-mode'))));
       hide('mj-e-cat-wrap', isTr);
       hide('mj-e-std', isTr);
       hide('mj-e-tr', !isTr);
@@ -3642,6 +3815,8 @@
       const amtRaw = parseFloat(mjVal('mj-f-amount'));
       const amtQ = isNaN(amtRaw) ? null : Math.abs(amtRaw);
       const walletQ = mjVal('mj-f-wallet') || 'any';
+      const fromQ = mjVal('mj-f-from') || 'any';
+      const toQ = mjVal('mj-f-to') || 'any';
       const status = mjVal('mj-status') || 'both';
       const amtOk = a => amtQ === null || Math.abs(Number(a) - amtQ) < 0.005;
       const items = [];
@@ -3656,7 +3831,8 @@
           const g = getTransferGroup(t);
           const rep = g.out || g.inn;
           if (!rep || rep.date < from || rep.date > to || !amtOk(rep.amount)) continue;
-          if (walletQ !== 'any' && ![g.out, g.inn].some(x => x && x.wallet === walletQ)) continue;
+          if (fromQ !== 'any' && !(g.out && g.out.wallet === fromQ)) continue;
+          if (toQ !== 'any' && !(g.inn && g.inn.wallet === toQ)) continue;
           items.push({ kind: 'transfer', rep, g, txs: [g.out, g.inn, ...g.fees].filter(Boolean) });
         }
       } else {
@@ -3696,7 +3872,7 @@
     // What the Edit boxes ask for
     function mjReadChanges() {
       const type = mjType();
-      const out = { cat: '', amount: null, status: 'keep', wallet: '', from: '', to: '', error: '' };
+      const out = { cat: '', amount: null, status: 'keep', wallet: '', from: '', to: '', charge: null, error: '' };
       const rawAmt = mjVal('mj-e-amount').trim();
       if (rawAmt !== '') {
         const a = round2(parseFloat(rawAmt));
@@ -3706,12 +3882,20 @@
       if (type === 'transfer') {
         out.from = mjVal('mj-e-from');
         out.to = mjVal('mj-e-to');
+        const mode = mjVal('mj-e-charge-mode') || 'keep';
+        if (mode === 'remove') out.charge = { mode, value: 0 };
+        else if (mode === 'tk' || mode === 'pct') {
+          const v = round2(parseFloat(mjVal('mj-e-charge')));
+          if (!(v > 0)) { if (!out.error) out.error = 'Enter the new charge (more than zero), or choose "Remove the charge".'; }
+          else if (mode === 'pct' && v > 100) { if (!out.error) out.error = 'A percentage charge cannot be more than 100%.'; }
+          else out.charge = { mode, value: v };
+        }
       } else {
         out.cat = mjVal('mj-e-category').trim();
         out.status = mjVal('mj-e-status') || 'keep';
         out.wallet = mjVal('mj-e-wallet');
       }
-      out.any = !!(out.cat || out.amount !== null || out.status !== 'keep' || out.wallet || out.from || out.to);
+      out.any = !!(out.cat || out.amount !== null || out.status !== 'keep' || out.wallet || out.from || out.to || out.charge);
       return out;
     }
 
@@ -3725,6 +3909,7 @@
       else if (ch.wallet) parts.push(`wallet → ${wname(ch.wallet)} (settled entries)`);
       if (ch.from) parts.push(`From → ${wname(ch.from)}`);
       if (ch.to) parts.push(`To → ${wname(ch.to)}`);
+      if (ch.charge) parts.push(ch.charge.mode === 'remove' ? 'charge removed' : `charge → ${ch.charge.mode === 'pct' ? `${ch.charge.value}%` : formatBDT(ch.charge.value)}`);
       return parts.join(', ');
     }
 
@@ -3915,6 +4100,8 @@
       appState.transactions.unshift(...created);
       saveState();
       renderAll();
+      checkBudgetSpill(c.dates);
+      reportActivity();
       ['mj-category', 'mj-amount', 'mj-note', 'mj-fee'].forEach(id => { const el = mjEl(id); if (el) el.value = ''; });
       updateMjFeeUi();
       renderMjPreview();
@@ -3964,6 +4151,34 @@
       });
     }
 
+    // Sets, changes or removes the charge saved with one linked transfer. New charges are added to `created`.
+    function applyTransferCharge(g, charge, created) {
+      g.fees = g.fees.filter(f => appState.transactions.includes(f));
+      const dropFees = fees => {
+        const ids = new Set(fees.map(f => f.id));
+        appState.transactions = appState.transactions.filter(t => !ids.has(t.id));
+      };
+      const amount = charge.mode === 'pct' ? round2(g.out.amount * charge.value / 100) : round2(charge.value);
+      if (charge.mode === 'remove' || !(amount > 0)) { dropFees(g.fees); g.fees = []; return; }
+      if (g.fees.length > 1) { dropFees(g.fees.slice(1)); g.fees = g.fees.slice(0, 1); }
+      const fromW = WALLETS.find(w => w.id === g.out.wallet);
+      const toW = WALLETS.find(w => w.id === g.inn.wallet);
+      let fee = g.fees[0];
+      if (!fee) {
+        fee = {
+          id: generateId(), transferId: g.out.transferId, isTransferFee: true, date: g.out.date, type: 'expense',
+          category: `${fromW ? fromW.short : ''} Cash-Out Charge`, amount, wallet: g.out.wallet, status: 'actual',
+          note: `Charge for moving ${formatBDT(g.out.amount)} to ${toW ? toW.short : ''}`
+        };
+        appState.transactions.unshift(fee);
+        created.push(fee);
+      } else {
+        fee.amount = amount;
+      }
+      if (charge.mode === 'pct') fee.feePct = charge.value; else delete fee.feePct; // a % charge keeps following the amount
+      g.fees = [fee];
+    }
+
     function mjEdit() {
       const c = mjCompute();
       if (c.error) { showToast(c.error, 'error'); return; }
@@ -3984,6 +4199,7 @@
       const allTxs = c.items.flatMap(i => i.txs);
       const snaps = mjSnapshot(allTxs);
       const beforeStr = new Map(allTxs.map(t => [t.id, JSON.stringify(t)]));
+      const createdFees = [];
       let skipped = 0;
 
       for (const it of c.items) {
@@ -3994,6 +4210,7 @@
             const toId = ch.to || g.inn.wallet;
             if (fromId === toId) { skipped++; continue; } // would send money to the same wallet
             rewriteTransfer(g, { date: g.out.date, amount: ch.amount !== null ? ch.amount : g.out.amount, fromId, toId, note: null });
+            if (ch.charge) { applyTransferCharge(g, ch.charge, createdFees); it.txs.push(...g.fees.filter(f => !it.txs.includes(f))); }
           } else {
             const leg = g.out || g.inn;
             if (ch.amount !== null) leg.amount = ch.amount;
@@ -4010,9 +4227,14 @@
         else if (ch.wallet && t.status !== 'planned') t.wallet = ch.wallet;
       }
 
-      const changed = c.items.filter(it => it.txs.some(t => !appState.transactions.includes(t) || JSON.stringify(t) !== beforeStr.get(t.id))).length;
-      if (!changed) {
+      const changed = c.items.filter(it => it.txs.some(t => !appState.transactions.includes(t) || !beforeStr.has(t.id) || JSON.stringify(t) !== beforeStr.get(t.id))).length;
+      const undo = () => {
+        const ids = new Set(createdFees.map(f => f.id));
+        if (ids.size) appState.transactions = appState.transactions.filter(t => !ids.has(t.id));
         mjRestore(snaps);
+      };
+      if (!changed) {
+        undo();
         showToast(skipped ? 'Nothing changed: From and To would be the same wallet.' : 'Nothing needed changing.', 'warning');
         return;
       }
@@ -4020,7 +4242,7 @@
       renderAll();
       showToast(`Changed ${mjPlural(changed, isTr ? 'transfer' : 'entry', isTr ? 'transfers' : 'entries')}${skipped ? ` (${skipped} skipped: same wallet)` : ''}`, 'success', {
         label: 'Undo',
-        fn: () => { mjRestore(snaps); saveState(); renderAll(); showToast('Change undone'); }
+        fn: () => { undo(); saveState(); renderAll(); showToast('Change undone'); }
       });
     }
 
@@ -4679,6 +4901,7 @@
 
       renderReportBreakdown(m);
       renderReportCharts(m, targetMonth);
+      renderAdviceCard(targetMonth);
     }
 
     function renderReportCharts(m, month) {
@@ -4836,6 +5059,16 @@
       }
     }
 
+    function closeModal(id) {
+      const el = document.getElementById(id);
+      if (el) el.classList.add('hidden');
+      const i = modalStack.lastIndexOf(id);
+      if (i < 0) return;
+      modalStack.splice(i, 1);
+      try {
+        if (history.state && history.state.ttModal === id) { ignorePops++; history.back(); }
+      } catch (e) { /* ignore */ }
+    }
 
     window.addEventListener('popstate', () => {
       if (ignorePops > 0) { ignorePops--; return; }
@@ -4873,9 +5106,6 @@
       document.querySelectorAll('button').forEach(b => {
         if (!b.getAttribute('aria-label') && !b.getAttribute('title') && b.textContent.trim() === '✕') b.setAttribute('aria-label', 'Close');
       });
-    }
-    function closeModal(id) {
-      document.getElementById(id).classList.add('hidden');
     }
 
     // Reconcile Real-Life Balances
@@ -5666,6 +5896,8 @@
         startingBalances: { abl: 0, scbl: 0, bkash: 0, nagad: 0, rocket: 0, cash: 0 },
         customWallets: [],
         feeMemory: { v: 2, transfer: {}, entry: {} },
+        wishlist: [],
+        categoryAliases: {},
         dailyTemplates: [],
         categoryPresets: {},
         budgets: [],
@@ -5680,7 +5912,7 @@
     }
 
     function switchTab(tabName) {
-      const views = ['journal', 'status', 'scheduler', 'pending', 'report'];
+      const views = ['journal', 'status', 'scheduler', 'pending', 'report', 'wishlist'];
       const navActive = 'tab-btn px-3 py-2 rounded-lg text-xs sm:text-sm font-semibold transition flex items-center gap-1.5 whitespace-nowrap cursor-pointer bg-emerald-50 text-emerald-700 border border-emerald-200';
       const navIdle = 'tab-btn px-3 py-2 rounded-lg text-xs sm:text-sm font-medium text-slate-600 hover:bg-slate-100 transition flex items-center gap-1.5 whitespace-nowrap cursor-pointer';
       for (const t of views) {
@@ -5706,6 +5938,1233 @@
       if (tabName === 'pending') renderPendingList();
       if (tabName === 'report') renderMonthlyReport();
       if (tabName === 'scheduler') renderMultiJournal();
+      if (tabName === 'wishlist') renderWishlist();
+    }
+
+    // =========================================================================
+    // QUICK ENTRY PARSER
+    // Reads one typed or spoken sentence (English, Bangla or mixed) and works out the amount, type,
+    // date, wallet, settled state and category. Plain rules, no AI, works offline.
+    //   ctx = { today: 'YYYY-MM-DD', wallets: [{id, name, short}], categories: [{name, expense, income}],
+    //           aliases: { phraseKey: categoryName } }
+    // =========================================================================
+    const QP_N = s => String(s).normalize('NFC');
+    const QP_BN_DIGITS = '০১২৩৪৫৬৭৮৯';
+
+    function qpAsciiDigits(s) {
+      return String(s).replace(/[০-৯]/g, d => String(QP_BN_DIGITS.indexOf(d)));
+    }
+
+    function qpNormalize(text) {
+      return qpAsciiDigits(QP_N(text || ''))
+        .replace(/[\u200c\u200d]/g, '')
+        .replace(/৳/g, ' tk ')
+        .replace(/।/g, ' ')
+        .replace(/(\d),(?=\d{2,3}\b)/g, '$1') // 1,500 and 1,50,000
+        .toLowerCase()
+        .replace(/\s+/g, ' ')
+        .trim();
+    }
+
+    function qpTokenize(norm) {
+      return norm.split(/[\s,;:!?()\[\]{}"“”‘’]+/).map(t => t.replace(/^[.'\-]+|[.']+$/g, '')).filter(Boolean);
+    }
+
+    const qpTable = str => Object.fromEntries(str.split(',').map(p => { const [k, v] = p.split('='); return [QP_N(k), Number(v)]; }));
+
+    // Bangla number words 1 to 99 (common spellings), and the big multipliers
+    const QP_BN_SMALL = qpTable(
+      'এক=1,দুই=2,দুই=2,দু=2,তিন=3,চার=4,পাঁচ=5,পাচ=5,ছয়=6,ছয়=6,সাত=7,আট=8,নয়=9,নয়=9,দশ=10,এগারো=11,এগার=11,বারো=12,বার=12,তেরো=13,তের=13,চৌদ্দ=14,পনেরো=15,পনের=15,ষোলো=16,ষোল=16,সতেরো=17,সতের=17,আঠারো=18,আঠার=18,উনিশ=19,' +
+      'বিশ=20,একুশ=21,বাইশ=22,তেইশ=23,চব্বিশ=24,পঁচিশ=25,পচিশ=25,ছাব্বিশ=26,সাতাশ=27,আটাশ=28,ঊনত্রিশ=29,উনত্রিশ=29,ত্রিশ=30,' +
+      'একত্রিশ=31,বত্রিশ=32,তেত্রিশ=33,চৌত্রিশ=34,পঁয়ত্রিশ=35,ছত্রিশ=36,সাঁইত্রিশ=37,আটত্রিশ=38,ঊনচল্লিশ=39,উনচল্লিশ=39,চল্লিশ=40,' +
+      'একচল্লিশ=41,বিয়াল্লিশ=42,বেয়াল্লিশ=42,তেতাল্লিশ=43,চুয়াল্লিশ=44,পঁয়তাল্লিশ=45,ছেচল্লিশ=46,সাতচল্লিশ=47,আটচল্লিশ=48,ঊনপঞ্চাশ=49,উনপঞ্চাশ=49,পঞ্চাশ=50,' +
+      'একান্ন=51,বাহান্ন=52,তিপ্পান্ন=53,চুয়ান্ন=54,পঞ্চান্ন=55,ছাপ্পান্ন=56,সাতান্ন=57,আটান্ন=58,ঊনষাট=59,উনষাট=59,ষাট=60,' +
+      'একষট্টি=61,বাষট্টি=62,তেষট্টি=63,চৌষট্টি=64,পঁয়ষট্টি=65,ছেষট্টি=66,সাতষট্টি=67,আটষট্টি=68,ঊনসত্তর=69,উনসত্তর=69,সত্তর=70,' +
+      'একাত্তর=71,বাহাত্তর=72,তিয়াত্তর=73,চুয়াত্তর=74,পঁচাত্তর=75,ছিয়াত্তর=76,সাতাত্তর=77,আটাত্তর=78,ঊনআশি=79,উনআশি=79,আশি=80,' +
+      'একাশি=81,বিরাশি=82,তিরাশি=83,চুরাশি=84,পঁচাশি=85,ছিয়াশি=86,সাতাশি=87,আটাশি=88,ঊননব্বই=89,উননব্বই=89,নব্বই=90,' +
+      'একানব্বই=91,বিরানব্বই=92,তিরানব্বই=93,চুরানব্বই=94,পঁচানব্বই=95,ছিয়ানব্বই=96,সাতানব্বই=97,আটানব্বই=98,নিরানব্বই=99');
+    const QP_BN_MULT = { 'শো': 100, 'শ': 100, 'শত': 100, 'হাজার': 1000, 'হাজা': 1000, 'লাখ': 100000, 'লক্ষ': 100000, 'কোটি': 10000000 };
+    const QP_BN_HALF = { 'দেড়': 1.5, 'দেড': 1.5, 'আড়াই': 2.5, 'আড়াই': 2.5, 'সাড়ে': 0.5 };
+    const QP_EN_MULT = { k: 1000, hajar: 1000, thousand: 1000, lakh: 100000, lac: 100000, lakhs: 100000, crore: 10000000 };
+    const QP_CURRENCY = new Set(['tk', 'taka', 'bdt', 'rs', 'টাকা', 'টাকায়', 'টাকার', 'টাকাটা', '/-']);
+
+    // Reads a Bangla spoken number starting at tokens[i]; returns { value, end } (end = next index) or null
+    function qpBnNumber(tokens, i) {
+      let total = 0, current = 0, used = false, k = i;
+      const unit = t => QP_BN_SMALL[t];
+      const comp = t => { // e.g. তিনশো = 300, দেড়শো = 150
+        const m = t.match(/^(.+?)(শো|শত|শ)$/);
+        if (!m) return null;
+        const base = unit(m[1]) !== undefined ? unit(m[1]) : (QP_BN_HALF[m[1]] !== undefined && m[1] !== 'সাড়ে' ? QP_BN_HALF[m[1]] : null);
+        return base === null ? null : base * 100;
+      };
+      while (k < tokens.length) {
+        const t = tokens[k];
+        if (unit(t) !== undefined) { current += unit(t); used = true; k++; continue; }
+        if (comp(t) !== null) { current += comp(t); used = true; k++; continue; }
+        if (QP_BN_MULT[t] !== undefined) {
+          const mult = QP_BN_MULT[t];
+          if (mult === 100) current = (current || 1) * 100; else { total += (current || 1) * mult; current = 0; }
+          used = true; k++; continue;
+        }
+        if (QP_BN_HALF[t] !== undefined && QP_BN_HALF[t] >= 1) { // দেড় / আড়াই + multiplier
+          const next = tokens[k + 1];
+          if (next !== undefined && QP_BN_MULT[next] !== undefined) { total += QP_BN_HALF[t] * QP_BN_MULT[next]; used = true; k += 2; continue; }
+          break;
+        }
+        if (t === 'সাড়ে') { // সাড়ে তিন হাজার, সাড়ে তিনশো
+          const a = tokens[k + 1], b = tokens[k + 2];
+          if (a !== undefined && comp(a) !== null) { total += comp(a) + 50; used = true; k += 2; continue; }
+          if (a !== undefined && unit(a) !== undefined && b !== undefined && QP_BN_MULT[b] !== undefined) { total += (unit(a) + 0.5) * QP_BN_MULT[b]; used = true; k += 3; continue; }
+          break;
+        }
+        break;
+      }
+      return used ? { value: total + current, end: k } : null;
+    }
+
+    const QP_MONTHS = (() => {
+      const m = {};
+      const add = (names, n) => names.forEach(x => { m[QP_N(x)] = n; });
+      add(['january', 'jan', 'জানুয়ারি', 'জানুয়ারী'], 1); add(['february', 'feb', 'ফেব্রুয়ারি', 'ফেব্রুয়ারী'], 2);
+      add(['march', 'mar', 'মার্চ'], 3); add(['april', 'apr', 'এপ্রিল'], 4); add(['may', 'মে'], 5);
+      add(['june', 'jun', 'জুন'], 6); add(['july', 'jul', 'জুলাই'], 7); add(['august', 'aug', 'আগস্ট', 'আগষ্ট'], 8);
+      add(['september', 'sep', 'sept', 'সেপ্টেম্বর'], 9); add(['october', 'oct', 'অক্টোবর'], 10);
+      add(['november', 'nov', 'নভেম্বর'], 11); add(['december', 'dec', 'ডিসেম্বর'], 12);
+      return m;
+    })();
+
+    function qpValidDate(y, m, d) {
+      const dt = new Date(y, m - 1, d);
+      return dt.getFullYear() === y && dt.getMonth() === m - 1 && dt.getDate() === d;
+    }
+
+    const qpPad = n => String(n).padStart(2, '0');
+
+    // Finds a date in the words. Marks the used tokens. Returns { date, how } or null.
+    function qpFindDate(tokens, used, today) {
+      const [ty, tm, td] = today.split('-').map(Number);
+      const shift = n => { const d = new Date(ty, tm - 1, td + n); return `${d.getFullYear()}-${qpPad(d.getMonth() + 1)}-${qpPad(d.getDate())}`; };
+      const free = (...idx) => idx.every(i => i >= 0 && i < tokens.length && !used[i]);
+      const mark = (...idx) => idx.forEach(i => { used[i] = true; });
+      const num = t => (/^\d{1,4}$/.test(t || '') ? Number(t) : null);
+      const dayTok = t => { const m = /^(\d{1,2})(st|nd|rd|th)?$/.exec(t || ''); return m ? Number(m[1]) : null; };
+
+      for (let i = 0; i < tokens.length; i++) {
+        if (used[i]) continue;
+        const t = tokens[i], t1 = tokens[i + 1], t2 = tokens[i + 2];
+        if (t === 'day' && t1 === 'before' && t2 === 'yesterday' && free(i, i + 1, i + 2)) { mark(i, i + 1, i + 2); return { date: shift(-2), how: 'word' }; }
+        if (t === 'yesterday' || t === 'গতকাল' || t === 'গতকালকে') { mark(i); return { date: shift(-1), how: 'word' }; }
+        if (t === 'গত' && t1 === 'কাল' && free(i, i + 1)) { mark(i, i + 1); return { date: shift(-1), how: 'word' }; }
+        if (t === 'today' || t === 'আজ' || t === 'আজকে' || t === 'আজকের') { mark(i); return { date: today, how: 'word' }; }
+        if (t === 'tomorrow' || t === 'আগামীকাল') { mark(i); return { date: shift(1), how: 'word' }; }
+        if (t === 'আগামী' && t1 === 'কাল' && free(i, i + 1)) { mark(i, i + 1); return { date: shift(1), how: 'word' }; }
+        // N days ago
+        const n = num(t);
+        if (n !== null && n <= 60 && (t1 === 'days' || t1 === 'day' || t1 === 'দিন') && (t2 === 'ago' || t2 === 'আগে' || t2 === 'আগের') && free(i, i + 1, i + 2)) { mark(i, i + 1, i + 2); return { date: shift(-n), how: 'word' }; }
+        // 15 december [2026]
+        const d1 = dayTok(t);
+        if (d1 !== null && t1 !== undefined && QP_MONTHS[t1] && free(i, i + 1)) {
+          const y = num(t2) && String(t2).length === 4 ? Number(t2) : ty;
+          if (qpValidDate(y, QP_MONTHS[t1], d1)) { mark(i, i + 1); if (y !== ty || (t2 && String(t2).length === 4)) mark(i + 2); return { date: `${y}-${qpPad(QP_MONTHS[t1])}-${qpPad(d1)}`, how: 'explicit' }; }
+        }
+        // december 15 [2026]
+        if (QP_MONTHS[t] && dayTok(t1) !== null && free(i, i + 1)) {
+          const y = num(t2) && String(t2).length === 4 ? Number(t2) : ty;
+          const dd = dayTok(t1);
+          if (qpValidDate(y, QP_MONTHS[t], dd)) { mark(i, i + 1); if (num(t2) && String(t2).length === 4) mark(i + 2); return { date: `${y}-${qpPad(QP_MONTHS[t])}-${qpPad(dd)}`, how: 'explicit' }; }
+        }
+        // 15/12 or 15/12/2026 or 15-12-2026 (day first)
+        const m = /^(\d{1,2})[\/\-](\d{1,2})(?:[\/\-](\d{2,4}))?$/.exec(t);
+        if (m) {
+          let y = m[3] ? Number(m[3]) : ty;
+          if (m[3] && m[3].length === 2) y += 2000;
+          if (qpValidDate(y, Number(m[2]), Number(m[1]))) { mark(i); return { date: `${y}-${qpPad(Number(m[2]))}-${qpPad(Number(m[1]))}`, how: 'explicit' }; }
+        }
+      }
+      return null;
+    }
+
+    const QP_WALLET_BUILTIN = {
+      bkash: ['bkash', 'bikash', 'বিকাশ'], nagad: ['nagad', 'নগদ'], rocket: ['rocket', 'রকেট'],
+      cash: ['cash', 'ক্যাশ', 'ক্যাস', 'হাতে'], abl: ['abl', 'agrani', 'অগ্রণী', 'অগ্রনী'], scbl: ['scbl', 'standard chartered', 'স্ট্যান্ডার্ড চার্টার্ড']
+    };
+
+    // Finds a wallet by name. Bangla names may carry a case ending (বিকাশে, নগদে).
+    function qpFindWallet(tokens, used, wallets) {
+      const aliases = [];
+      for (const w of wallets) {
+        const names = new Set([w.id, w.name, w.short, ...(QP_WALLET_BUILTIN[w.id] || [])].filter(Boolean).map(x => qpNormalize(x)));
+        names.forEach(nm => { const parts = qpTokenize(nm); if (parts.length) aliases.push({ id: w.id, parts, raw: nm }); });
+      }
+      aliases.sort((a, b) => b.parts.length - a.parts.length || b.raw.length - a.raw.length);
+      const bn = s => /[\u0980-\u09ff]/.test(s);
+      for (const a of aliases) {
+        for (let i = 0; i + a.parts.length <= tokens.length; i++) {
+          let ok = true;
+          for (let j = 0; j < a.parts.length; j++) {
+            const tk = tokens[i + j], p = a.parts[j];
+            if (used[i + j] || !(tk === p || (bn(p) && p.length >= 3 && tk.startsWith(p) && tk.length <= p.length + 2))) { ok = false; break; }
+          }
+          if (ok) {
+            for (let j = 0; j < a.parts.length; j++) used[i + j] = true;
+            const ambiguous = a.parts.length === 1 && a.parts[0] === 'নগদ';
+            return { id: a.id, hint: ambiguous ? 'নগদ can mean the Nagad app or cash. Check the wallet.' : '' };
+          }
+        }
+      }
+      return null;
+    }
+
+    const QP_INCOME = ['salary', 'income', 'received', 'receive', 'receivable', 'bonus', 'refund', 'deposit', 'earned', 'earn', 'commission', 'বেতন', 'আয়', 'পেলাম', 'পেয়েছি', 'পাইলাম', 'জমা', 'বোনাস', 'ফেরত', 'ইনকাম', 'কমিশন', 'পাবো', 'পাব', 'পাওনা'];
+    // These say it is income AND are often the category name too, so they stay in the category words
+    const QP_INCOME_NOUNS = new Set(['salary', 'income', 'bonus', 'refund', 'deposit', 'commission', 'বেতন', 'বোনাস', 'ফেরত', 'জমা', 'ইনকাম', 'কমিশন'].map(QP_N));
+    const QP_UNSETTLED = ['due', 'pending', 'unpaid', 'later', 'বাকি', 'বাকী', 'বকেয়া', 'পাবো', 'পাব', 'পাওনা', 'দেনা', 'payable', 'receivable'];
+    const QP_UNSETTLED_PHRASES = [['will', 'pay'], ['will', 'receive'], ['to', 'receive'], ['to', 'pay'], ['দিতে', 'হবে'], ['পরে', 'দিব'], ['পরে', 'দেব']];
+    const QP_STOP = new Set(('a an the for on in at of to from via with using by paid pay spent spend bought buy got get cost costs was is my me i it and this that ago ' +
+      'এ এর জন্য থেকে দিয়ে দিলাম দিয়েছি দিছি খরচ খরচা করলাম করেছি কিনলাম কিনেছি কেনা ও আমি আমার একটা একটি এটা ছিল হলো হয়েছে').split(' ').map(QP_N));
+
+    function qpFindFlags(tokens, used) {
+      const out = { income: false, unsettled: false };
+      const isBn = s => /[\u0980-\u09ff]/.test(s);
+      const hit = (t, list) => list.some(w => t === w || (isBn(w) && w.length >= 3 && t.startsWith(w) && t.length <= w.length + 3));
+      for (let i = 0; i < tokens.length; i++) {
+        if (used[i]) continue;
+        const t = tokens[i];
+        for (const ph of QP_UNSETTLED_PHRASES) {
+          if (tokens[i] === ph[0] && tokens[i + 1] === ph[1] && !used[i + 1]) { out.unsettled = true; used[i] = used[i + 1] = true; if (ph[1] === 'receive') out.income = true; }
+        }
+        if (used[i]) continue;
+        const inc = hit(t, QP_INCOME), unset = hit(t, QP_UNSETTLED);
+        if (inc) { out.income = true; if (!QP_INCOME_NOUNS.has(t)) used[i] = true; }
+        if (unset) { out.unsettled = true; used[i] = true; }
+      }
+      return out;
+    }
+
+    // Finds the amount. Prefers a number next to a currency word, otherwise the largest.
+    function qpFindAmount(tokens, used) {
+      const cands = [];
+      const isCur = t => QP_CURRENCY.has(t);
+      for (let i = 0; i < tokens.length; i++) {
+        if (used[i]) continue;
+        const t = tokens[i];
+        let m;
+        if ((m = /^(\d+(?:\.\d+)?)(k|tk|taka|bdt|rs)?$/.exec(t))) {
+          let value = Number(m[1]), idx = [i], cur = false;
+          if (m[2] === 'k') value *= 1000; else if (m[2]) cur = true;
+          const nx = tokens[i + 1];
+          if (nx !== undefined && !used[i + 1]) {
+            if (QP_EN_MULT[nx] !== undefined) { value *= QP_EN_MULT[nx]; idx.push(i + 1); }
+            else if (QP_BN_MULT[nx] !== undefined && QP_BN_MULT[nx] >= 1000) { value *= QP_BN_MULT[nx]; idx.push(i + 1); }
+          }
+          const prev = tokens[i - 1], after = tokens[idx[idx.length - 1] + 1];
+          if (cur || (prev !== undefined && isCur(prev)) || (after !== undefined && isCur(after))) cur = true;
+          cands.push({ value, idx, cur });
+          continue;
+        }
+        if ((m = /^(?:tk|rs|bdt)(\d+(?:\.\d+)?)$/.exec(t))) { cands.push({ value: Number(m[1]), idx: [i], cur: true }); continue; }
+        const bn = qpBnNumber(tokens, i);
+        if (bn && bn.value > 0) {
+          const idx = []; for (let k = i; k < bn.end; k++) idx.push(k);
+          const prev = tokens[i - 1], after = tokens[bn.end];
+          cands.push({ value: bn.value, idx, cur: (prev !== undefined && isCur(prev)) || (after !== undefined && isCur(after)) });
+          i = bn.end - 1;
+        }
+      }
+      const good = cands.filter(c => c.value > 0);
+      if (!good.length) return null;
+      let pick = good.find(c => c.cur);
+      if (!pick) pick = good.reduce((a, b) => (b.value >= a.value ? b : a));
+      pick.idx.forEach(i => { used[i] = true; });
+      return Math.round(pick.value * 100) / 100;
+    }
+
+    // ---- category matching ----
+    const qpKey = s => qpNormalize(s).replace(/[^a-z0-9\u0980-\u09ff ]+/g, ' ').replace(/\s+/g, ' ').trim();
+
+    function qpStem(t) {
+      if (!/^[a-z]+$/.test(t) || t.length < 4) return t;
+      if (t.endsWith('ies')) return t.slice(0, -3) + 'y';
+      if (t.endsWith('es') && t.length > 4) return t.slice(0, -2);
+      if (t.endsWith('s') && !t.endsWith('ss')) return t.slice(0, -1);
+      return t;
+    }
+
+    function qpLev(a, b) {
+      const m = a.length, n = b.length;
+      if (!m) return n; if (!n) return m;
+      let prev = Array.from({ length: n + 1 }, (_, j) => j);
+      for (let i = 1; i <= m; i++) {
+        const cur = [i];
+        for (let j = 1; j <= n; j++) cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+        prev = cur;
+      }
+      return prev[n];
+    }
+
+    function qpScoreCategory(phraseKey, catName) {
+      const ck = qpKey(catName);
+      if (!ck || !phraseKey) return 0;
+      if (ck === phraseKey) return 1;
+      if (` ${ck} `.includes(` ${phraseKey} `) || ` ${phraseKey} `.includes(` ${ck} `)) return 0.88;
+      const pt = phraseKey.split(' ').map(qpStem), ct = ck.split(' ').map(qpStem);
+      let hit = 0;
+      for (const p of pt) {
+        if (ct.some(c => c === p || (p.length >= 4 && c.length >= 4 && (c.startsWith(p) || p.startsWith(c))) || (p.length >= 5 && c.length >= 5 && qpLev(p, c) <= 1))) hit++;
+      }
+      const tokenScore = (hit / Math.max(pt.length, ct.length)) * 0.85;
+      const lev = 1 - qpLev(phraseKey, ck) / Math.max(phraseKey.length, ck.length);
+      return Math.max(tokenScore, lev >= 0.8 ? lev * 0.9 : 0);
+    }
+
+    function qpMatchCategory(phrase, type, ctx) {
+      const key = qpKey(phrase);
+      const known = (ctx.categories || []).filter(c => {
+        const e = c.expense || 0, i = c.income || 0;
+        if (!e && !i) return true;
+        return type === 'income' ? i > 0 || !e : e > 0 || !i;
+      });
+      const result = { category: null, confident: false, aliasHit: false, candidates: [] };
+      if (!key) { result.candidates = known.slice(0, 6).map(c => ({ name: c.name, score: 0 })); return result; }
+      const alias = ctx.aliases && ctx.aliases[key];
+      if (alias && (ctx.categories || []).some(c => c.name === alias)) {
+        result.category = alias; result.confident = true; result.aliasHit = true;
+        result.candidates = [{ name: alias, score: 1 }];
+        return result;
+      }
+      const scored = known.map(c => ({ name: c.name, score: qpScoreCategory(key, c.name) })).filter(c => c.score > 0).sort((a, b) => b.score - a.score);
+      result.candidates = scored.filter(c => c.score >= 0.4).slice(0, 4);
+      const top = scored[0], second = scored[1];
+      if (top && top.score >= 0.85 && (!second || top.score - second.score >= 0.05 || top.score === 1)) {
+        result.category = top.name; result.confident = true;
+      }
+      if (!result.candidates.length) result.candidates = known.slice(0, 6).map(c => ({ name: c.name, score: 0 }));
+      return result;
+    }
+
+    // The whole sentence at once
+    function qpParse(text, ctx) {
+      const original = String(text || '').trim();
+      const norm = qpNormalize(original);
+      const tokens = qpTokenize(norm);
+      const used = new Array(tokens.length).fill(false);
+
+      const dateHit = qpFindDate(tokens, used, ctx.today);
+      const walletHit = qpFindWallet(tokens, used, ctx.wallets || []);
+      const flags = qpFindFlags(tokens, used);
+      const amount = qpFindAmount(tokens, used);
+      tokens.forEach((t, i) => { if (!used[i] && (QP_CURRENCY.has(t) || t === 'tk.')) used[i] = true; });
+
+      const phraseTokens = tokens.filter((t, i) => !used[i] && !QP_STOP.has(t) && !/^\d+(\.\d+)?$/.test(t));
+      const phrase = phraseTokens.join(' ');
+      const type = flags.income ? 'income' : 'expense';
+      const date = dateHit ? dateHit.date : ctx.today;
+      const cat = qpMatchCategory(phrase, type, ctx);
+      const settled = !flags.unsettled && date <= ctx.today;
+
+      return {
+        original, amount, type, date, dateHow: dateHit ? dateHit.how : 'default',
+        wallet: walletHit ? walletHit.id : null, walletHint: walletHit ? walletHit.hint : '',
+        settled, unsettledByWord: flags.unsettled, futureDate: date > ctx.today,
+        phrase, category: cat.category, confident: cat.confident, aliasHit: cat.aliasHit, candidates: cat.candidates
+      };
+    }
+
+    // =========================================================================
+    // SMALL SHARED HELPERS FOR THE NEW FEATURES
+    // =========================================================================
+    function normalizeWishlist(list) {
+      if (!Array.isArray(list)) return [];
+      const out = [];
+      for (const w of list) {
+        if (!w || typeof w !== 'object') continue;
+        const name = String(w.name || '').trim().slice(0, 80);
+        if (!name) continue;
+        const price = Number(w.price);
+        out.push({
+          id: String(w.id || generateId()),
+          name,
+          price: price > 0 && isFinite(price) ? Math.round(price * 100) / 100 : null,
+          note: String(w.note || '').trim().slice(0, 160),
+          added: String(w.added || ''),
+          bought: !!w.bought,
+          boughtDate: w.bought ? String(w.boughtDate || '') : ''
+        });
+      }
+      return out.slice(0, 500);
+    }
+
+    // phrase (as the quick-entry parser writes it) -> category you chose for it
+    function normalizeAliases(obj) {
+      const out = {};
+      if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return out;
+      for (const [k, v] of Object.entries(obj).slice(-400)) {
+        if (typeof k === 'string' && k && typeof v === 'string' && v) out[k.slice(0, 60)] = v.slice(0, 60);
+      }
+      return out;
+    }
+
+    function b64urlToBytes(s) {
+      const pad = '='.repeat((4 - (s.length % 4)) % 4);
+      const bin = atob((s + pad).replace(/-/g, '+').replace(/_/g, '/'));
+      return Uint8Array.from(bin, c => c.charCodeAt(0));
+    }
+
+    // After a salary entry: the savings check, as a toast message
+    function salaryCheckToast(category, type, settled, dateStr) {
+      if (!(settled && type === 'income' && /salary/i.test(category || ''))) return null;
+      const chk = getSavingsCheck(String(dateStr).slice(0, 7));
+      if (!chk) return null;
+      return {
+        message: `Salary added. Savings check: ${formatBDT(chk.salary)} - ${formatBDT(chk.expenses)} expenses = ${formatBDT(chk.left)}. ${savingsCheckVerdict(chk)}`,
+        variant: chk.ok ? 'success' : 'warning'
+      };
+    }
+
+    // ---- the AI helper (your own Cloudflare function talks to Gemini; no key in the app) ----
+    function aiReady() { return !!getSavedSyncSecret(); }
+
+    async function aiCall(action, payload) {
+      const secret = getSavedSyncSecret();
+      if (!secret) return { ok: false, message: 'Set your cloud passphrase first (menu → Auto-Backup & Data).' };
+      let res;
+      try {
+        res = await fetch('api/ai', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Sync-Secret': secret }, body: JSON.stringify({ action, ...payload }) });
+      } catch (e) { return { ok: false, message: 'No internet connection.' }; }
+      let data = null;
+      try { data = await res.json(); } catch (e) { /* not JSON */ }
+      if (res.ok && data && data.ok) return { ok: true, data: data.data };
+      if (res.status === 401) return { ok: false, message: 'Wrong passphrase. Enter it again in Auto-Backup & Data.' };
+      return { ok: false, message: (data && data.message) || (res.status === 404 ? 'The AI function is not on your site yet. See the setup guide.' : `The AI request failed (${res.status}).`) };
+    }
+
+    // =========================================================================
+    // WISHLIST: things to buy, in priority order
+    // =========================================================================
+    let wishBoughtOpen = false;
+
+    function wishSpare() {
+      const chk = getSavingsChecks()[0];
+      return chk ? Math.max(0, round2(chk.left - SAVINGS_TARGET)) : null; // what is left above the savings target
+    }
+
+    function renderWishlist() {
+      const list = appState.wishlist || [];
+      const open = list.filter(w => !w.bought);
+      const done = list.filter(w => w.bought);
+      const priced = open.filter(w => w.price);
+      const total = round2(priced.reduce((s, w) => s + w.price, 0));
+      const spare = wishSpare();
+
+      document.getElementById('wish-summary').innerHTML = `
+        <div class="flex items-center justify-between gap-2">
+          <div class="text-xs font-bold text-slate-800">Still to buy</div>
+          <div class="text-lg font-extrabold tabular-nums text-slate-900">${formatBDT(total)}</div>
+        </div>
+        <div class="text-[11px] text-slate-500 mt-0.5">${open.length} item${open.length === 1 ? '' : 's'}${open.length > priced.length ? ` (${open.length - priced.length} without a price)` : ''} • ${done.length} bought</div>
+        ${spare !== null ? `<div class="mt-2 text-[11px] bg-emerald-50 border border-emerald-200 text-emerald-900 rounded-lg px-2.5 py-1.5">This month you have <strong>${formatBDT(spare)}</strong> to spare above your ${formatBDT(SAVINGS_TARGET)} savings target. Items marked ✓ fit in it, in order.</div>` : ''}`;
+
+      const listEl = document.getElementById('wish-list');
+      if (!open.length) {
+        listEl.innerHTML = `<div class="p-8 text-center text-xs text-slate-400">Nothing on the list. Add something you want to buy.</div>`;
+      } else {
+        let running = 0;
+        let fitting = spare !== null;
+        listEl.innerHTML = open.map((w, i) => {
+          if (w.price) running = round2(running + w.price);
+          let fit = '';
+          if (fitting && w.price) {
+            if (running <= spare) fit = `<span class="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[10px] font-bold">✓ fits</span>`;
+            else fitting = false;
+          }
+          const id = esc(w.id);
+          const btn = 'w-8 h-8 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-bold cursor-pointer disabled:opacity-30 disabled:cursor-default';
+          return `
+            <div class="px-4 sm:px-5 py-3 flex items-start gap-3">
+              <div class="w-7 h-7 rounded-full bg-slate-900 text-white text-xs font-extrabold flex items-center justify-center shrink-0 mt-0.5">${i + 1}</div>
+              <div class="min-w-0 flex-1">
+                <div class="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                  <span class="text-sm font-bold text-slate-900 break-words">${esc(w.name)}</span>
+                  ${w.price ? `<span class="text-xs font-bold tabular-nums text-rose-600">${formatBDT(w.price)}</span>` : '<span class="text-[10px] text-slate-400">no price</span>'}
+                  ${fit}
+                </div>
+                ${w.note ? `<div class="text-[11px] text-slate-500 break-words">${esc(w.note)}</div>` : ''}
+                ${w.price ? `<div class="text-[10px] text-slate-400 tabular-nums">Running total ${formatBDT(running)}</div>` : ''}
+                <div class="flex flex-wrap items-center gap-1.5 mt-2">
+                  <button type="button" onclick="moveWish('${id}', -1)" ${i === 0 ? 'disabled' : ''} aria-label="Move up" title="Move up" class="${btn}">▲</button>
+                  <button type="button" onclick="moveWish('${id}', 1)" ${i === open.length - 1 ? 'disabled' : ''} aria-label="Move down" title="Move down" class="${btn}">▼</button>
+                  <button type="button" onclick="moveWishTop('${id}')" ${i === 0 ? 'disabled' : ''} aria-label="Move to the top" title="Make it #1" class="${btn}">⤒</button>
+                  <button type="button" onclick="markWishBought('${id}')" class="px-2.5 h-8 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer">✓ Bought</button>
+                  <button type="button" onclick="openWishEdit('${id}')" aria-label="Edit" title="Edit" class="${btn}">✏️</button>
+                  <button type="button" onclick="deleteWish('${id}')" aria-label="Delete" title="Delete" class="${btn}">🗑️</button>
+                </div>
+              </div>
+            </div>`;
+        }).join('');
+      }
+
+      const card = document.getElementById('wish-bought-card');
+      card.classList.toggle('hidden', !done.length);
+      document.getElementById('wish-bought-toggle').textContent = `${wishBoughtOpen ? '▲' : '▼'} Bought (${done.length})`;
+      const boughtEl = document.getElementById('wish-bought');
+      boughtEl.classList.toggle('hidden', !wishBoughtOpen);
+      boughtEl.innerHTML = done.slice().reverse().map(w => `
+        <div class="px-4 sm:px-5 py-2.5 flex items-center justify-between gap-2">
+          <div class="min-w-0">
+            <div class="text-sm font-semibold text-slate-600 line-through break-words">${esc(w.name)}</div>
+            <div class="text-[11px] text-slate-400">${w.price ? formatBDT(w.price) + ' • ' : ''}${w.boughtDate ? esc(formatHumanDate(w.boughtDate)) : ''}</div>
+          </div>
+          <div class="flex items-center gap-1.5 shrink-0">
+            <button type="button" onclick="unbuyWish('${esc(w.id)}')" class="px-2 h-7 rounded-lg bg-slate-100 hover:bg-slate-200 text-[11px] font-semibold text-slate-700 cursor-pointer">Back to list</button>
+            <button type="button" onclick="deleteWish('${esc(w.id)}')" aria-label="Delete" class="w-7 h-7 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs cursor-pointer">🗑️</button>
+          </div>
+        </div>`).join('');
+    }
+
+    function toggleWishBought() {
+      wishBoughtOpen = !wishBoughtOpen;
+      renderWishlist();
+    }
+
+    function addWishItem(e) {
+      e.preventDefault();
+      const name = document.getElementById('wish-name').value.trim();
+      if (!name) { showToast('Write what you want to buy.', 'error'); return; }
+      const rawPrice = document.getElementById('wish-price').value.trim();
+      const price = rawPrice === '' ? null : round2(parseFloat(rawPrice));
+      if (rawPrice !== '' && !(price > 0)) { showToast('The price must be more than zero, or leave it empty.', 'error'); return; }
+      const item = {
+        id: generateId(), name: name.slice(0, 80), price: price || null,
+        note: document.getElementById('wish-note').value.trim().slice(0, 160),
+        added: getLocalTodayStr(), bought: false, boughtDate: ''
+      };
+      if (document.getElementById('wish-top').checked) {
+        const first = appState.wishlist.findIndex(w => !w.bought);
+        appState.wishlist.splice(first < 0 ? appState.wishlist.length : first, 0, item);
+      } else {
+        appState.wishlist.push(item);
+      }
+      saveState();
+      ['wish-name', 'wish-price', 'wish-note'].forEach(id => { document.getElementById(id).value = ''; });
+      document.getElementById('wish-top').checked = false;
+      renderWishlist();
+      document.getElementById('wish-name').focus();
+      showToast(`Added “${item.name}”`);
+    }
+
+    function wishIndex(id) { return appState.wishlist.findIndex(w => w.id === id); }
+
+    function moveWish(id, dir) {
+      const i = wishIndex(id);
+      if (i < 0) return;
+      let j = i + dir;
+      while (j >= 0 && j < appState.wishlist.length && appState.wishlist[j].bought) j += dir; // jump over bought ones
+      if (j < 0 || j >= appState.wishlist.length) return;
+      [appState.wishlist[i], appState.wishlist[j]] = [appState.wishlist[j], appState.wishlist[i]];
+      saveState();
+      renderWishlist();
+    }
+
+    function moveWishTop(id) {
+      const i = wishIndex(id);
+      if (i < 0) return;
+      const [item] = appState.wishlist.splice(i, 1);
+      const first = appState.wishlist.findIndex(w => !w.bought);
+      appState.wishlist.splice(first < 0 ? 0 : first, 0, item);
+      saveState();
+      renderWishlist();
+    }
+
+    function markWishBought(id) {
+      const w = appState.wishlist[wishIndex(id)];
+      if (!w) return;
+      w.bought = true;
+      w.boughtDate = getLocalTodayStr();
+      saveState();
+      renderWishlist();
+      showToast(`Marked “${w.name}” as bought`, 'success', w.price
+        ? { label: 'Record expense', fn: () => startPurchaseEntry(w) }
+        : { label: 'Undo', fn: () => unbuyWish(id) });
+    }
+
+    // Opens the Daily Journal with the purchase filled in; you only choose the wallet
+    function startPurchaseEntry(w) {
+      switchTab('journal');
+      setEntryType('expense');
+      document.getElementById('entry-category').value = w.name;
+      document.getElementById('entry-amount').value = w.price || '';
+      updateFeePreview('entry');
+      showToast('Choose the wallet, then tap Record Expense.');
+      document.getElementById('entry-amount').focus();
+    }
+
+    function unbuyWish(id) {
+      const w = appState.wishlist[wishIndex(id)];
+      if (!w) return;
+      w.bought = false;
+      w.boughtDate = '';
+      saveState();
+      renderWishlist();
+    }
+
+    function deleteWish(id) {
+      const i = wishIndex(id);
+      if (i < 0) return;
+      const [item] = appState.wishlist.splice(i, 1);
+      saveState();
+      renderWishlist();
+      closeModal('modal-wish-edit');
+      showToast(`Deleted “${item.name}”`, 'warning', {
+        label: 'Undo',
+        fn: () => { appState.wishlist.splice(Math.min(i, appState.wishlist.length), 0, item); saveState(); renderWishlist(); }
+      });
+    }
+
+    function openWishEdit(id) {
+      const w = appState.wishlist[wishIndex(id)];
+      if (!w) return;
+      document.getElementById('wish-edit-id').value = id;
+      document.getElementById('wish-edit-name').value = w.name;
+      document.getElementById('wish-edit-price').value = w.price || '';
+      document.getElementById('wish-edit-note').value = w.note || '';
+      openModal('modal-wish-edit');
+    }
+
+    function saveWishEdit(e) {
+      e.preventDefault();
+      const w = appState.wishlist[wishIndex(document.getElementById('wish-edit-id').value)];
+      if (!w) { closeModal('modal-wish-edit'); return; }
+      const name = document.getElementById('wish-edit-name').value.trim();
+      if (!name) { showToast('The name cannot be empty.', 'error'); return; }
+      const rawPrice = document.getElementById('wish-edit-price').value.trim();
+      const price = rawPrice === '' ? null : round2(parseFloat(rawPrice));
+      if (rawPrice !== '' && !(price > 0)) { showToast('The price must be more than zero, or leave it empty.', 'error'); return; }
+      w.name = name.slice(0, 80);
+      w.price = price || null;
+      w.note = document.getElementById('wish-edit-note').value.trim().slice(0, 160);
+      saveState();
+      closeModal('modal-wish-edit');
+      renderWishlist();
+    }
+
+    // =========================================================================
+    // QUICK ADD: type or speak one sentence; it is read, shown for checking, then saved
+    // =========================================================================
+    const QA_LANG_KEY = 'takatrack_bd_qa_lang_v1';
+    let qaLang = 'en';
+    let qaDraft = null;
+    let qaListening = false;
+    let qaRecognition = null;
+
+    function qaContext() {
+      const counts = {};
+      for (const t of appState.transactions) {
+        if (isTransferTx(t) || t.isTransferFee || !t.category) continue;
+        const c = counts[t.category] || (counts[t.category] = { name: t.category, expense: 0, income: 0 });
+        if (isIncomeTx(t)) c.income++; else c.expense++;
+      }
+      for (const name of Object.keys(appState.categoryPresets || {})) if (!counts[name]) counts[name] = { name, expense: 0, income: 0 };
+      const categories = Object.values(counts).sort((a, b) => (b.expense + b.income) - (a.expense + a.income));
+      return {
+        today: getLocalTodayStr(),
+        wallets: WALLETS.map(w => ({ id: w.id, name: w.name, short: w.short })),
+        categories,
+        aliases: appState.categoryAliases || {}
+      };
+    }
+
+    function qaDefaultWallet(category) {
+      const preset = category && appState.categoryPresets ? appState.categoryPresets[category] : null;
+      if (preset && preset.wallet && WALLETS.some(w => w.id === preset.wallet)) return preset.wallet;
+      const last = appState.transactions.find(t => t.wallet && t.status !== 'planned' && !isTransferTx(t));
+      return last && WALLETS.some(w => w.id === last.wallet) ? last.wallet : (WALLETS.some(w => w.id === 'cash') ? 'cash' : WALLETS[0].id);
+    }
+
+    function setQaLang(l) {
+      qaLang = l === 'bn' ? 'bn' : 'en';
+      try { localStorage.setItem(QA_LANG_KEY, qaLang); } catch (e) { /* ignore */ }
+      paintQaLang();
+    }
+
+    function paintQaLang() {
+      const on = 'px-2 py-1 rounded-md text-[11px] font-bold bg-emerald-600 text-white cursor-pointer';
+      const off = 'px-2 py-1 rounded-md text-[11px] font-semibold bg-white text-slate-600 border border-slate-200 cursor-pointer';
+      const en = document.getElementById('qa-lang-en'), bn = document.getElementById('qa-lang-bn');
+      if (en) en.className = qaLang === 'en' ? on : off;
+      if (bn) bn.className = qaLang === 'bn' ? on : off;
+      const mic = document.getElementById('qa-mic');
+      if (mic) mic.title = qaVoiceSupported() ? `Speak (${qaLang === 'bn' ? 'Bangla' : 'English'})` : 'Voice typing is not available in this browser';
+    }
+
+    // ---- voice (the browser's own speech recognition; needs the internet) ----
+    function qaVoiceSupported() { return !!(window.SpeechRecognition || window.webkitSpeechRecognition); }
+
+    function qaToggleVoice() {
+      if (qaListening) { try { qaRecognition.stop(); } catch (e) { /* ignore */ } return; }
+      const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SR) { showToast('Voice typing is not available here. Use the microphone key on your keyboard instead.', 'warning'); return; }
+      const input = document.getElementById('qa-input');
+      const rec = new SR();
+      rec.lang = qaLang === 'bn' ? 'bn-BD' : 'en-US';
+      rec.interimResults = true;
+      rec.continuous = false;
+      rec.maxAlternatives = 1;
+      rec.onresult = ev => {
+        let text = '';
+        for (let i = 0; i < ev.results.length; i++) text += ev.results[i][0].transcript;
+        input.value = text;
+        if (ev.results[ev.results.length - 1].isFinal) qaRead();
+      };
+      rec.onerror = ev => {
+        const msg = { 'not-allowed': 'The microphone is blocked. Allow it in the browser settings.', 'service-not-allowed': 'The microphone is blocked. Allow it in the browser settings.',
+          'no-speech': 'I did not hear anything. Try again.', 'network': 'Voice typing needs the internet.', 'language-not-supported': 'This language is not available for voice typing here.', 'audio-capture': 'No microphone found.' }[ev.error];
+        if (msg && ev.error !== 'aborted') showToast(msg, 'warning');
+      };
+      rec.onend = () => { qaListening = false; paintQaMic(); };
+      try { rec.start(); qaRecognition = rec; qaListening = true; paintQaMic(); } catch (e) { showToast('Could not start the microphone.', 'warning'); }
+    }
+
+    function paintQaMic() {
+      const mic = document.getElementById('qa-mic');
+      if (!mic) return;
+      mic.textContent = qaListening ? '⏹️' : '🎤';
+      mic.classList.toggle('animate-pulse', qaListening);
+      mic.classList.toggle('bg-rose-100', qaListening);
+    }
+
+    // ---- reading the sentence ----
+    function qaRead() {
+      const text = document.getElementById('qa-input').value.trim();
+      if (!text) { showToast('Type or say something like “lunch 150 bkash”.', 'warning'); return; }
+      const p = qpParse(text, qaContext());
+      qaDraft = {
+        original: p.original, type: p.type, amount: p.amount === null ? '' : String(p.amount), date: p.date, dateHow: p.dateHow,
+        wallet: p.wallet, walletHint: p.walletHint, walletGuessed: !p.wallet,
+        settled: p.settled, futureDate: p.futureDate,
+        phrase: p.phrase, category: p.category || '', candidates: p.candidates,
+        catState: p.category ? 'matched' : 'ask', aliasHit: p.aliasHit,
+        rememberAlias: true, note: p.original.slice(0, 120), aiSuggestion: null, aiBusy: false, aiMessage: ''
+      };
+      if (!qaDraft.wallet) qaDraft.wallet = qaDefaultWallet(qaDraft.category);
+      renderQaPreview();
+    }
+
+    function qaCancel() {
+      qaDraft = null;
+      const box = document.getElementById('qa-preview');
+      box.classList.add('hidden');
+      box.innerHTML = '';
+    }
+
+    function qaSet(field, value, rerender = true) {
+      if (!qaDraft) return;
+      qaDraft[field] = value;
+      if (field === 'type') { qaDraft.candidates = qpMatchCategory(qaDraft.phrase, value, qaContext()).candidates; if (qaDraft.catState === 'matched') qaDraft.catState = 'ask'; qaDraft.category = ''; }
+      if (rerender) renderQaPreview();
+    }
+
+    function qaPickCategory(name) {
+      if (!qaDraft) return;
+      qaDraft.category = name;
+      qaDraft.catState = 'chosen';
+      if (qaDraft.walletGuessed) qaDraft.wallet = qaDefaultWallet(name);
+      renderQaPreview();
+    }
+
+    function qaTypeCategory(value) {
+      if (!qaDraft) return;
+      qaDraft.category = value;
+      qaDraft.catState = 'ask';
+    }
+
+    function qaChangeCategory() {
+      if (!qaDraft) return;
+      qaDraft.catState = 'ask';
+      renderQaPreview();
+    }
+
+    function renderQaPreview() {
+      const d = qaDraft;
+      const box = document.getElementById('qa-preview');
+      if (!d) { box.classList.add('hidden'); return; }
+      const ctx = qaContext();
+      const known = ctx.categories.filter(c => (d.type === 'income' ? c.income > 0 || !c.expense : c.expense > 0 || !c.income)).map(c => c.name);
+      const isKnown = n => ctx.categories.some(c => c.name === n);
+      const seg = (on, color) => `px-3 py-1.5 rounded-lg text-xs cursor-pointer ${on ? `font-bold ${color} text-white` : 'font-semibold text-slate-600 bg-white border border-slate-200'}`;
+      const input = 'w-full px-2.5 py-1.5 rounded-lg border border-slate-300 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500';
+      const lab = 'block text-[10px] font-bold text-slate-500 uppercase tracking-wide mb-0.5';
+
+      let catHtml;
+      if (d.catState === 'ask') {
+        const chips = (d.candidates || []).map(c => `<button type="button" onclick="qaPickCategory('${esc(c.name).replace(/'/g, '&#39;')}')" class="px-2.5 py-1 rounded-full bg-white border border-emerald-300 text-xs font-semibold text-emerald-900 hover:bg-emerald-50 cursor-pointer">${esc(c.name)}</button>`).join('');
+        const sug = d.aiSuggestion
+          ? `<div class="mt-2 text-xs bg-violet-50 border border-violet-200 rounded-lg px-2.5 py-2">✨ AI suggests <strong>${esc(d.aiSuggestion.name)}</strong>${d.aiSuggestion.existing ? ' (one of your categories)' : ' (a new category)'}${d.aiSuggestion.reason ? `<div class="text-[11px] text-violet-800 mt-0.5">${esc(d.aiSuggestion.reason)}</div>` : ''}
+              <button type="button" onclick="qaPickCategory('${esc(d.aiSuggestion.name).replace(/'/g, '&#39;')}')" class="mt-1.5 px-2.5 py-1 rounded-lg bg-violet-600 text-white text-xs font-bold cursor-pointer">Use this</button></div>` : '';
+        catHtml = `
+          <div class="rounded-lg bg-amber-50 border border-amber-200 p-2.5">
+            <div class="text-xs font-semibold text-amber-900">${d.phrase ? `I could not match “${esc(d.phrase)}” to a category.` : 'Which category is this?'} Pick one, or type a new one.</div>
+            ${chips ? `<div class="flex flex-wrap gap-1.5 mt-2">${chips}</div>` : ''}
+            <div class="grid grid-cols-2 gap-2 mt-2">
+              <div><label class="${lab}" for="qa-cat-select">Your categories</label>
+                <select id="qa-cat-select" onchange="if (this.value) qaPickCategory(this.value)" class="${input}"><option value="">Choose…</option>${known.map(n => `<option value="${esc(n)}">${esc(n)}</option>`).join('')}</select></div>
+              <div><label class="${lab}" for="qa-cat-new">New category</label>
+                <input id="qa-cat-new" type="text" maxlength="40" value="${esc(isKnown(d.category) ? '' : d.category)}" oninput="qaTypeCategory(this.value)" placeholder="type a name" class="${input}" /></div>
+            </div>
+            <div class="flex flex-wrap items-center gap-2 mt-2">
+              <button type="button" onclick="qaSuggestCategory()" ${d.aiBusy ? 'disabled' : ''} class="px-2.5 py-1 rounded-lg bg-violet-100 hover:bg-violet-200 text-violet-900 text-xs font-bold cursor-pointer disabled:opacity-50">${d.aiBusy ? 'Thinking…' : '✨ Suggest a name'}</button>
+              ${aiReady() ? '' : '<span class="text-[10px] text-slate-500">Needs your cloud passphrase.</span>'}
+            </div>
+            ${d.aiMessage ? `<div class="text-[11px] text-rose-700 mt-1">${esc(d.aiMessage)}</div>` : ''}
+            ${sug}
+          </div>`;
+      } else {
+        catHtml = `
+          <div class="flex items-center justify-between gap-2 rounded-lg bg-emerald-50 border border-emerald-200 px-2.5 py-2">
+            <div class="min-w-0"><div class="${lab}">Category</div>
+              <div class="text-sm font-bold text-slate-900 break-words">${esc(d.category)}${isKnown(d.category) ? '' : ' <span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-violet-100 text-violet-800">NEW</span>'}</div></div>
+            <button type="button" onclick="qaChangeCategory()" class="px-2.5 py-1 rounded-lg bg-white border border-slate-300 text-xs font-semibold cursor-pointer shrink-0">Change</button>
+          </div>`;
+      }
+
+      const walletHtml = d.settled
+        ? `<div><label class="${lab}" for="qa-wallet">Wallet</label>
+            <select id="qa-wallet" onchange="qaSet('wallet', this.value, false)" class="${input}">${orderedWallets().map(w => `<option value="${esc(w.id)}" ${w.id === d.wallet ? 'selected' : ''}>${esc(w.name)}</option>`).join('')}</select>
+            ${d.walletHint ? `<div class="text-[10px] text-amber-700 mt-0.5">${esc(d.walletHint)}</div>` : (d.walletGuessed ? '<div class="text-[10px] text-slate-500 mt-0.5">No wallet said: using your usual one.</div>' : '')}</div>`
+        : `<div class="text-[11px] text-slate-500 self-end pb-2">Unsettled: you pick the wallet when you settle it.</div>`;
+
+      const readAi = (d.amount === '' && aiReady())
+        ? `<div class="mt-2"><button type="button" onclick="qaAskAiRead()" ${d.aiBusy ? 'disabled' : ''} class="px-2.5 py-1 rounded-lg bg-violet-100 hover:bg-violet-200 text-violet-900 text-xs font-bold cursor-pointer disabled:opacity-50">${d.aiBusy ? 'Thinking…' : '✨ Read it with AI'}</button>${d.aiMessage && d.catState !== 'ask' ? `<span class="text-[11px] text-rose-700 ml-2">${esc(d.aiMessage)}</span>` : ''}</div>` : '';
+
+      box.innerHTML = `
+        <div class="rounded-xl bg-white border border-emerald-200 p-3 space-y-2.5 shadow-xs">
+          <div class="flex items-center justify-between gap-2">
+            <div class="text-xs font-bold text-slate-800">Here is what I understood</div>
+            <button type="button" onclick="qaCancel()" aria-label="Cancel" class="w-7 h-7 rounded-lg hover:bg-slate-100 text-slate-500 cursor-pointer">✕</button>
+          </div>
+          <div class="grid grid-cols-2 gap-1.5" role="group" aria-label="Type">
+            <button type="button" onclick="qaSet('type','expense')" class="${seg(d.type === 'expense', 'bg-rose-600')}">- Expense</button>
+            <button type="button" onclick="qaSet('type','income')" class="${seg(d.type === 'income', 'bg-emerald-600')}">+ Income</button>
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <div><label class="${lab}" for="qa-amount">Amount (৳)</label>
+              <input id="qa-amount" type="number" step="any" value="${esc(d.amount)}" oninput="qaSet('amount', this.value, false)" class="${input} font-bold tabular-nums" /></div>
+            <div><label class="${lab}" for="qa-date">Date</label>
+              <input id="qa-date" type="date" value="${esc(d.date)}" onchange="qaSet('date', this.value); " class="${input}" /></div>
+          </div>
+          ${readAi}
+          ${catHtml}
+          <div class="grid grid-cols-2 gap-2">
+            ${walletHtml}
+            <label class="flex items-center gap-2 text-xs font-semibold text-slate-700 self-end pb-2 cursor-pointer"><input type="checkbox" ${d.settled ? 'checked' : ''} ${d.futureDate ? 'disabled' : ''} onchange="qaSet('settled', this.checked)" /> Settled${d.futureDate ? ' (future date: unsettled)' : ''}</label>
+          </div>
+          ${d.phrase && d.catState !== 'ask' && !d.aliasHit ? `<label class="flex items-center gap-2 text-[11px] text-slate-600 cursor-pointer"><input type="checkbox" ${d.rememberAlias ? 'checked' : ''} onchange="qaSet('rememberAlias', this.checked, false)" /> Remember “${esc(d.phrase)}” as ${esc(d.category)} for next time</label>` : ''}
+          <div><label class="${lab}" for="qa-note">Note</label><input id="qa-note" type="text" maxlength="120" value="${esc(d.note)}" oninput="qaSet('note', this.value, false)" class="${input} text-xs" /></div>
+          <button type="button" onclick="qaCommit()" class="w-full py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold cursor-pointer">Add entry</button>
+        </div>`;
+      box.classList.remove('hidden');
+    }
+
+    // ---- the AI parts ----
+    async function qaSuggestCategory() {
+      const d = qaDraft;
+      if (!d || d.aiBusy) return;
+      if (!d.phrase && !d.original) return;
+      d.aiBusy = true; d.aiMessage = '';
+      renderQaPreview();
+      const known = qaContext().categories.map(c => c.name).slice(0, 60);
+      const res = await aiCall('suggest_category', { phrase: d.phrase || d.original, type: d.type, existing: known });
+      if (qaDraft !== d) return; // cancelled meanwhile
+      d.aiBusy = false;
+      if (res.ok) d.aiSuggestion = { name: res.data.matchExisting || res.data.name, existing: !!res.data.matchExisting, reason: res.data.reason };
+      else d.aiMessage = res.message;
+      renderQaPreview();
+    }
+
+    async function qaAskAiRead() {
+      const d = qaDraft;
+      if (!d || d.aiBusy) return;
+      d.aiBusy = true; d.aiMessage = '';
+      renderQaPreview();
+      const ctx = qaContext();
+      const res = await aiCall('parse_entry', { text: d.original, today: ctx.today, categories: ctx.categories.map(c => c.name).slice(0, 80), wallets: ctx.wallets.map(w => ({ id: w.id, name: w.name })) });
+      if (qaDraft !== d) return;
+      d.aiBusy = false;
+      if (!res.ok) { d.aiMessage = res.message; renderQaPreview(); return; }
+      const r = res.data;
+      d.type = r.type;
+      if (r.amount) d.amount = String(r.amount);
+      if (r.date && d.dateHow !== 'explicit') { d.date = r.date; d.futureDate = r.date > ctx.today; }
+      if (r.wallet) { d.wallet = r.wallet; d.walletGuessed = false; d.walletHint = ''; }
+      d.settled = r.settled && !d.futureDate;
+      if (r.category) { d.category = r.category; d.catState = 'chosen'; }
+      else if (r.newCategory) d.aiSuggestion = { name: r.newCategory, existing: false, reason: '' };
+      if (!r.amount) d.aiMessage = 'The AI could not find an amount either. Type it above.';
+      renderQaPreview();
+    }
+
+    function qaCommit() {
+      const d = qaDraft;
+      if (!d) return;
+      const amount = round2(parseFloat(d.amount));
+      if (!(amount > 0)) { showToast('Enter an amount.', 'error'); return; }
+      const category = String(d.category || '').trim().slice(0, 60);
+      if (!category) { showToast('Choose or type a category.', 'error'); d.catState = 'ask'; renderQaPreview(); return; }
+      if (!isValidDateStr(d.date)) { showToast('Pick a valid date.', 'error'); return; }
+      const today = getLocalTodayStr();
+      const settled = !!d.settled && d.date <= today; // a future date is always unsettled
+      const wallet = settled ? d.wallet : '';
+      if (settled && !WALLETS.some(w => w.id === wallet)) { showToast('Choose a wallet.', 'error'); return; }
+
+      const tx = { id: generateId(), date: d.date, type: d.type, category, amount, wallet, status: settled ? 'actual' : 'planned', note: String(d.note || '').trim().slice(0, 120) };
+      appState.transactions.unshift(tx);
+      const prev = appState.categoryPresets[category];
+      appState.categoryPresets[category] = { ...(prev || {}), amount, type: d.type, wallet: settled ? wallet : ((prev && prev.wallet) || ''), settled, count: (prev ? prev.count : 0) + 1 };
+      let aliasKey = '';
+      if (d.rememberAlias && d.phrase && d.catState !== 'matched') {
+        aliasKey = qpKey(d.phrase);
+        if (aliasKey) {
+          const keys = Object.keys(appState.categoryAliases);
+          if (!(aliasKey in appState.categoryAliases) && keys.length >= 400) delete appState.categoryAliases[keys[0]];
+          appState.categoryAliases[aliasKey] = category;
+        }
+      }
+      saveState();
+      renderAll();
+      qaCancel();
+      document.getElementById('qa-input').value = '';
+
+      const salary = salaryCheckToast(category, d.type, settled, d.date);
+      showToast(salary ? salary.message : `Added ${category} (${formatBDT(d.type === 'income' ? amount : -amount, true)})${settled ? '' : ' as unsettled'}`, salary ? salary.variant : 'success', {
+        label: 'Undo',
+        fn: () => { appState.transactions = appState.transactions.filter(t => t.id !== tx.id); saveState(); renderAll(); showToast('Entry removed', 'warning'); }
+      });
+      checkBudgetSpill([d.date]);
+      reportActivity();
+    }
+
+    function initQuickAdd() {
+      try { qaLang = localStorage.getItem(QA_LANG_KEY) === 'bn' ? 'bn' : 'en'; } catch (e) { qaLang = 'en'; }
+      paintQaLang();
+      const mic = document.getElementById('qa-mic');
+      if (mic && !qaVoiceSupported()) mic.classList.add('opacity-40');
+    }
+
+    // The app can be opened straight to a place (home-screen shortcuts, notification taps)
+    function handleLaunchParams() {
+      let q;
+      try { q = new URLSearchParams(location.search); } catch (e) { return; }
+      if (q.get('tab') === 'wishlist') switchTab('wishlist');
+      if (q.get('quick') === '1') {
+        switchTab('journal');
+        const el = document.getElementById('qa-input');
+        if (el) setTimeout(() => el.focus(), 300);
+      }
+    }
+
+    // =========================================================================
+    // NOTIFICATIONS: a daily reminder (sent by your server) and budget warnings (made on this phone)
+    // =========================================================================
+    const NOTIFY_KEY = 'takatrack_bd_notify_v1';
+    const BUDGET_ALERT_KEY = 'takatrack_bd_budget_alerts_v1';
+    const NOTIFY_TEXT = {
+      en: { title: 'TakaTrack', body: "Time to log today's income and expenses.", over: '⚠️ Budget exceeded', total: '⚠️ Monthly allowance exceeded' },
+      bn: { title: 'TakaTrack', body: 'আজকের আয়-ব্যয় লিখে রাখার সময় হয়েছে।', over: '⚠️ বাজেট ছাড়িয়ে গেছে', total: '⚠️ মাসিক বরাদ্দ ছাড়িয়ে গেছে' }
+    };
+
+    function readNotifySettings() {
+      let s = {};
+      try { s = JSON.parse(localStorage.getItem(NOTIFY_KEY) || '{}') || {}; } catch (e) { s = {}; }
+      return {
+        reminders: !!s.reminders, time: /^([01]\d|2[0-3]):[0-5]\d$/.test(s.time || '') ? s.time : '21:00',
+        lang: s.lang === 'bn' ? 'bn' : 'en', budget: s.budget !== false, endpoint: String(s.endpoint || ''), lastActivity: String(s.lastActivity || '')
+      };
+    }
+
+    function writeNotifySettings(s) {
+      try { localStorage.setItem(NOTIFY_KEY, JSON.stringify(s)); } catch (e) { /* ignore */ }
+    }
+
+    function notifySupported() {
+      return typeof navigator !== 'undefined' && 'serviceWorker' in navigator && typeof window !== 'undefined' && 'PushManager' in window && 'Notification' in window;
+    }
+
+    async function pushApi(action, extra = {}) {
+      const secret = getSavedSyncSecret();
+      if (!secret) return { ok: false, message: 'Set your cloud passphrase first (menu → Auto-Backup & Data).' };
+      let res;
+      try {
+        res = await fetch('api/push', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Sync-Secret': secret }, body: JSON.stringify({ action, ...extra }) });
+      } catch (e) { return { ok: false, message: 'No internet connection.' }; }
+      let data = null;
+      try { data = await res.json(); } catch (e) { /* not JSON */ }
+      if (res.ok && data && data.ok) return { ok: true, data };
+      if (res.status === 401) return { ok: false, message: 'Wrong passphrase. Enter it again in Auto-Backup & Data.' };
+      return { ok: false, status: res.status, message: (data && data.message) || (res.status === 404 ? 'Reminders are not on your site yet. See the setup guide.' : `The request failed (${res.status}).`) };
+    }
+
+    // The service worker shows the reminder's words when the app is closed; it reads them from here
+    async function storePrefsForSW(lang) {
+      try {
+        const t = NOTIFY_TEXT[lang] || NOTIFY_TEXT.en;
+        const cache = await caches.open('takatrack-prefs');
+        await cache.put('/__prefs.json', new Response(JSON.stringify({ title: t.title, body: t.body }), { headers: { 'Content-Type': 'application/json' } }));
+      } catch (e) { /* not essential */ }
+    }
+
+    function openNotifyModal() {
+      renderNotifyModal();
+      openModal('modal-notify');
+    }
+
+    function renderNotifyModal() {
+      const s = readNotifySettings();
+      const sup = document.getElementById('notify-support');
+      let note = '';
+      if (!notifySupported()) note = 'This browser cannot show reminders. Use Chrome on Android, or the installed app.';
+      else if (Notification.permission === 'denied') note = 'Notifications are blocked for this site. Allow them in the browser settings, then come back.';
+      else if (!getSavedSyncSecret()) note = 'Daily reminders need your cloud passphrase (menu → Auto-Backup & Data).';
+      sup.textContent = note;
+      sup.classList.toggle('hidden', !note);
+      document.getElementById('notify-reminders').checked = s.reminders;
+      document.getElementById('notify-time').value = s.time;
+      document.getElementById('notify-lang').value = s.lang;
+      document.getElementById('notify-budget').checked = s.budget;
+      document.getElementById('notify-status').textContent = s.reminders ? `Reminder is on: every day at ${s.time}. No reminder if you already logged something that day.` : 'The daily reminder is off.';
+    }
+
+    async function setReminders(on) {
+      const s = readNotifySettings();
+      const status = document.getElementById('notify-status');
+      const revert = msg => { document.getElementById('notify-reminders').checked = false; if (msg) showToast(msg, 'warning'); renderNotifyModal(); };
+      if (!on) {
+        if (s.endpoint) await pushApi('unsubscribe', { endpoint: s.endpoint });
+        try { const reg = await navigator.serviceWorker.ready; const sub = await reg.pushManager.getSubscription(); if (sub) await sub.unsubscribe(); } catch (e) { /* ignore */ }
+        s.reminders = false; s.endpoint = '';
+        writeNotifySettings(s);
+        renderNotifyModal();
+        showToast('Daily reminder is off.');
+        return;
+      }
+      if (!notifySupported()) { revert('This browser cannot show reminders.'); return; }
+      if (!getSavedSyncSecret()) { revert('Set your cloud passphrase first (menu → Auto-Backup & Data).'); return; }
+      status.textContent = 'Setting up…';
+      const perm = Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission();
+      if (perm !== 'granted') { revert('Notifications were not allowed.'); return; }
+      let key;
+      try { const r = await fetch('api/push'); key = await r.json(); } catch (e) { key = null; }
+      if (!key || !key.ok) { revert((key && key.message) || 'Reminders are not set up on the server yet. See the setup guide.'); return; }
+      try {
+        const reg = await navigator.serviceWorker.ready;
+        let sub = await reg.pushManager.getSubscription();
+        if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64urlToBytes(key.publicKey) });
+        const res = await pushApi('subscribe', { subscription: sub.toJSON(), time: s.time, tzOffset: -new Date().getTimezoneOffset(), lang: s.lang });
+        if (!res.ok) { revert(res.message); return; }
+        s.reminders = true; s.endpoint = sub.endpoint;
+        writeNotifySettings(s);
+        await storePrefsForSW(s.lang);
+        renderNotifyModal();
+        showToast('Daily reminder is on.');
+      } catch (e) { revert('Could not turn on reminders on this device.'); }
+    }
+
+    async function saveReminderPrefs() {
+      const s = readNotifySettings();
+      const time = document.getElementById('notify-time').value;
+      s.time = /^([01]\d|2[0-3]):[0-5]\d$/.test(time) ? time : s.time;
+      s.lang = document.getElementById('notify-lang').value === 'bn' ? 'bn' : 'en';
+      writeNotifySettings(s);
+      await storePrefsForSW(s.lang);
+      if (s.reminders && s.endpoint) {
+        const res = await pushApi('update', { endpoint: s.endpoint, time: s.time, tzOffset: -new Date().getTimezoneOffset(), lang: s.lang });
+        if (!res.ok) showToast(res.message, 'warning');
+      }
+      renderNotifyModal();
+    }
+
+    async function sendTestReminder() {
+      const s = readNotifySettings();
+      if (!s.reminders || !s.endpoint) { showToast('Turn the daily reminder on first.', 'warning'); return; }
+      const res = await pushApi('test', { endpoint: s.endpoint });
+      showToast(res.ok ? 'Test sent. It should appear in a few seconds.' : res.message, res.ok ? 'success' : 'warning');
+    }
+
+    function setBudgetAlerts(on) {
+      const s = readNotifySettings();
+      s.budget = !!on;
+      writeNotifySettings(s);
+      if (on && notifySupported() && Notification.permission === 'default') Notification.requestPermission().then(() => renderNotifyModal());
+    }
+
+    async function showAppNotification(title, body, tag) {
+      try {
+        if (!('Notification' in window) || Notification.permission !== 'granted') return false;
+        const reg = await navigator.serviceWorker.ready;
+        await reg.showNotification(title, { body, icon: 'icon-192.png', badge: 'icon-192.png', tag, data: { url: './' } });
+        return true;
+      } catch (e) { return false; }
+    }
+
+    async function sendTestBudgetAlert() {
+      const s = readNotifySettings();
+      const t = NOTIFY_TEXT[s.lang];
+      if (!('Notification' in window)) { showToast('This browser cannot show notifications.', 'warning'); return; }
+      if (Notification.permission === 'default') await Notification.requestPermission();
+      const shown = await showAppNotification(t.over, 'Lunch & Snacks: ৳4,800 of ৳4,500 (৳300 over)', 'budget-test');
+      showToast(shown ? 'Test alert sent.' : 'Notifications are not allowed for this site.', shown ? 'success' : 'warning');
+    }
+
+    // Tell the server you logged something today, so it skips today's reminder
+    function reportActivity() {
+      const s = readNotifySettings();
+      if (!s.reminders || !s.endpoint) return;
+      const today = getLocalTodayStr();
+      if (s.lastActivity === today) return;
+      s.lastActivity = today;
+      writeNotifySettings(s);
+      pushApi('activity', { endpoint: s.endpoint, date: today });
+    }
+
+    // ---- budget warnings ----
+    function budgetUsage(month) {
+      const totals = computeMonthTotals(month, 'both'); // paid and still-to-pay, like the report
+      const rows = (appState.budgets || [])
+        .filter(b => Number(b.limit) > 0 && Array.isArray(b.categories) && b.categories.length)
+        .map(b => ({
+          key: String(b.id || b.name || b.categories.join('+')),
+          name: b.name || b.categories.join(' + '),
+          limit: Number(b.limit),
+          spent: round2(b.categories.reduce((a, c) => a + (totals.categorySpendMap[c] || 0), 0))
+        }));
+      const limit = rows.reduce((a, r) => a + r.limit, 0);
+      return { rows, total: { key: '__total', name: '', limit, spent: round2(totals.totalExpense) } };
+    }
+
+    // Warns once when a budget (or the whole monthly allowance) goes over, and again only after it dipped under
+    function checkBudgetSpill(dates) {
+      try {
+        const s = readNotifySettings();
+        if (!s.budget) return;
+        const t = NOTIFY_TEXT[s.lang];
+        let alerts = {};
+        try { alerts = JSON.parse(localStorage.getItem(BUDGET_ALERT_KEY) || '{}') || {}; } catch (e) { alerts = {}; }
+        const months = Array.from(new Set((dates || []).map(d => String(d).slice(0, 7)).filter(m => /^\d{4}-\d{2}$/.test(m))));
+        for (const month of months) {
+          const usage = budgetUsage(month);
+          const state = alerts[month] || {};
+          const items = usage.rows.concat(usage.total.limit > 0 ? [usage.total] : []);
+          for (const u of items) {
+            const over = u.spent > u.limit;
+            if (over && !state[u.key]) {
+              state[u.key] = 1;
+              const diff = round2(u.spent - u.limit);
+              const isTotal = u.key === '__total';
+              const title = isTotal ? t.total : t.over;
+              const body = isTotal
+                ? (s.lang === 'bn' ? `${monthTitle(month)}: ${formatBDT(u.spent)} / ${formatBDT(u.limit)} (${formatBDT(diff)} বেশি)` : `${monthTitle(month)}: ${formatBDT(u.spent)} of ${formatBDT(u.limit)} (${formatBDT(diff)} over)`)
+                : (s.lang === 'bn' ? `${u.name}: ${formatBDT(u.spent)} / ${formatBDT(u.limit)} (${formatBDT(diff)} বেশি)` : `${u.name}: ${formatBDT(u.spent)} of ${formatBDT(u.limit)} (${formatBDT(diff)} over)`);
+              showToast(`${title} ${body}`, 'warning');
+              showAppNotification(title, body, `budget-${month}-${u.key}`);
+            } else if (!over && state[u.key]) {
+              delete state[u.key];
+            }
+          }
+          alerts[month] = state;
+        }
+        const keep = Object.keys(alerts).sort().slice(-6);
+        for (const k of Object.keys(alerts)) if (!keep.includes(k)) delete alerts[k];
+        localStorage.setItem(BUDGET_ALERT_KEY, JSON.stringify(alerts));
+      } catch (e) { console.warn('Budget check skipped:', e); }
+    }
+
+    // =========================================================================
+    // AI ANALYSIS AND ADVICE for the month shown in the report
+    // =========================================================================
+    const ADVICE_KEY = 'takatrack_bd_ai_advice_v1';
+    const ADVICE_LANG_KEY = 'takatrack_bd_ai_lang_v1';
+    let adviceBusy = false;
+
+    function topCategories(map, n) {
+      return Object.entries(map).map(([name, amount]) => ({ name, amount: round2(amount) })).sort((a, b) => b.amount - a.amount).slice(0, n);
+    }
+
+    // Only totals leave the phone: no notes, no individual entries
+    function buildAdviceSummary(month) {
+      const both = computeMonthTotals(month, 'both');
+      const paid = computeMonthTotals(month, 'actual');
+      const sched = computeMonthTotals(month, 'scheduled');
+      const prev = computeMonthTotals(addMonthStr(month, -1), 'actual');
+      const incomeMap = {};
+      for (const e of paid.monthEntries) if (isIncomeTx(e)) incomeMap[e.category] = (incomeMap[e.category] || 0) + e.amount;
+      const chk = getSavingsCheck(month);
+      const today = getLocalTodayStr();
+      return {
+        daysInMonth: both.daysInMonth,
+        dayOfMonth: today.startsWith(month) ? Number(today.slice(8, 10)) : both.daysInMonth,
+        income: round2(paid.totalIncome), expense: round2(paid.totalExpense),
+        pendingIncome: round2(sched.totalIncome), pendingExpense: round2(sched.totalExpense),
+        topExpenseCategories: topCategories(paid.categorySpendMap, 12),
+        incomeCategories: topCategories(incomeMap, 6),
+        budgets: budgetUsage(month).rows.map(r => ({ name: r.name, limit: r.limit, spent: r.spent })),
+        savingsCheck: chk ? { salary: chk.salary, expenses: chk.expenses, left: chk.left, target: SAVINGS_TARGET } : null,
+        previousMonth: (prev.totalIncome || prev.totalExpense) ? { income: round2(prev.totalIncome), expense: round2(prev.totalExpense), topExpenseCategories: topCategories(prev.categorySpendMap, 6) } : null
+      };
+    }
+
+    function readAdviceCache() {
+      try { return JSON.parse(localStorage.getItem(ADVICE_KEY) || '{}') || {}; } catch (e) { return {}; }
+    }
+
+    function adviceLang() {
+      const el = document.getElementById('advice-lang');
+      return el && el.value === 'bn' ? 'bn' : 'en';
+    }
+
+    function setAdviceLang() {
+      try { localStorage.setItem(ADVICE_LANG_KEY, adviceLang()); } catch (e) { /* ignore */ }
+      renderAdviceCard(getReportMonthStr());
+    }
+
+    function renderAdviceCard(month) {
+      const card = document.getElementById('advice-result');
+      if (!card) return;
+      const langEl = document.getElementById('advice-lang');
+      if (langEl && !langEl.dataset.ready) { try { langEl.value = localStorage.getItem(ADVICE_LANG_KEY) === 'bn' ? 'bn' : 'en'; } catch (e) { /* ignore */ } langEl.dataset.ready = '1'; }
+      const btn = document.getElementById('advice-btn');
+      const cached = readAdviceCache()[`${month}|${adviceLang()}`];
+      if (btn) { btn.disabled = adviceBusy; btn.textContent = adviceBusy ? 'Thinking…' : (cached ? `↻ Analyze ${monthTitle(month)} again` : `✨ Analyze ${monthTitle(month)}`); }
+      if (!cached) {
+        card.innerHTML = aiReady() ? '' : '<div class="text-[11px] text-slate-500">Needs your cloud passphrase (menu → Auto-Backup & Data).</div>';
+        return;
+      }
+      const d = cached.data;
+      card.innerHTML = `
+        <div class="rounded-xl bg-violet-50 border border-violet-200 p-3.5 space-y-2.5">
+          <div class="text-sm font-bold text-violet-950 break-words">${esc(d.headline)}</div>
+          ${d.insights.length ? `<div><div class="text-[10px] font-bold uppercase tracking-wide text-violet-700 mb-1">What the numbers show</div><ul class="list-disc pl-4 space-y-0.5 text-xs text-slate-800">${d.insights.map(t => `<li class="break-words">${esc(t)}</li>`).join('')}</ul></div>` : ''}
+          ${d.advice.length ? `<div><div class="text-[10px] font-bold uppercase tracking-wide text-violet-700 mb-1">What to do</div><ul class="list-disc pl-4 space-y-0.5 text-xs text-slate-800">${d.advice.map(t => `<li class="break-words">${esc(t)}</li>`).join('')}</ul></div>` : ''}
+          ${d.watch ? `<div class="text-xs bg-amber-50 border border-amber-200 text-amber-900 rounded-lg px-2.5 py-1.5 break-words">⚠️ ${esc(d.watch)}</div>` : ''}
+          <div class="text-[10px] text-slate-500">Made ${esc(new Date(cached.at).toLocaleString())} from your totals. It is general guidance, not financial advice.</div>
+        </div>`;
+    }
+
+    async function runAiAdvice() {
+      if (adviceBusy) return;
+      const month = getReportMonthStr();
+      const lang = adviceLang();
+      const summary = buildAdviceSummary(month);
+      if (!summary.income && !summary.expense) { showToast('There is nothing to analyze for this month yet.', 'warning'); return; }
+      adviceBusy = true;
+      renderAdviceCard(month);
+      const res = await aiCall('advice', { month, lang, summary });
+      adviceBusy = false;
+      if (!res.ok) { showToast(res.message, 'warning'); renderAdviceCard(month); return; }
+      const all = readAdviceCache();
+      all[`${month}|${lang}`] = { at: Date.now(), data: res.data };
+      const keys = Object.keys(all).sort((a, b) => all[b].at - all[a].at).slice(0, 12); // keep the newest few
+      const trimmed = {}; keys.forEach(k => { trimmed[k] = all[k]; });
+      try { localStorage.setItem(ADVICE_KEY, JSON.stringify(trimmed)); } catch (e) { /* ignore */ }
+      renderAdviceCard(month);
     }
 
     function renderAll() {
@@ -5714,6 +7173,7 @@
       renderDailyRoutine();
       renderJournal();
       if (!document.getElementById('view-scheduler')?.classList.contains('hidden')) renderMultiJournal();
+      if (!document.getElementById('view-wishlist')?.classList.contains('hidden')) renderWishlist();
       if (!document.getElementById('view-pending')?.classList.contains('hidden')) {
         renderPendingList();
       }
@@ -5757,6 +7217,9 @@
       initMultiJournal();
       labelOrphanFields();
       markDialogs();
+      initQuickAdd();
+      handleLaunchParams();
+      { const ns = readNotifySettings(); if (ns.reminders) storePrefsForSW(ns.lang); }
       runStartupHousekeeping();
       document.addEventListener('visibilitychange', () => {
         if (document.hidden) { flushAutoPush(); return; } // leaving the app: upload right away
