@@ -1,5 +1,6 @@
 # CLAUDE.md — TakaTrack BD
 
+
 Project memory for working on this app. Read it before changing anything.
 
 ## What this is
